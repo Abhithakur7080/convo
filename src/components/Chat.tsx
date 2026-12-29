@@ -259,10 +259,7 @@ const Chat = () => {
 
   const handleSendCallLink = () => {
     if (!user || !keyInfo || !activeChannelId) return;
-    const origin =
-      process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ||
-      window.location.origin;
-    const link = `${origin}/calls?room=${encodeURIComponent(activeChannelId)}`;
+    const link = `${window.location.origin}/calls?room=${encodeURIComponent(activeChannelId)}`;
     void navigator.clipboard?.writeText(link);
     sendMessageMutation.mutate({
       channelId: activeChannelId,

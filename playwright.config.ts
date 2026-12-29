@@ -33,7 +33,6 @@ export default defineConfig({
       MONGODB_URI: "",
       DATA_DIR: path.join(os.tmpdir(), "convo-playwright-data"),
       UPLOAD_DIR: path.join(os.tmpdir(), "convo-playwright-uploads"),
-      NEXT_PUBLIC_APP_URL: BASE_URL,
     },
   },
 });

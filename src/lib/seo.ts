@@ -31,10 +31,6 @@ export const SEO_KEYWORDS: string[] = [
 ];
 
 export function getSiteUrl(): string {
-  const explicit = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (explicit) {
-    return explicit.replace(/\/+$/, "");
-  }
   const vercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
   if (vercelProd) {
     return `https://${vercelProd.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`;

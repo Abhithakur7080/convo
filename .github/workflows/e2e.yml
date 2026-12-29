@@ -19,7 +19,6 @@ jobs:
 
     env:
       JWT_SECRET: playwright-ci-secret-minimum-32-characters
-      NEXT_PUBLIC_APP_URL: http://127.0.0.1:3099
 
     steps:
       - name: Checkout repository
