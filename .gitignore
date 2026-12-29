@@ -23,6 +23,11 @@ data/
 public/uploads/*
 !public/uploads/.gitkeep
 
+# Playwright artifacts
+playwright-report/
+test-results/
+blob-report/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

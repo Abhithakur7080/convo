@@ -3,9 +3,16 @@ import Link from "next/link";
 import LegalLayout, { type LegalSection } from "@/components/LegalLayout";
 
 export const metadata: Metadata = {
-  title: "Terms & Conditions - Convo",
+  title: "Terms & Conditions",
   description:
-    "Terms and conditions governing the use of Convo messaging, calls, Status updates, Reels, and Channels.",
+    "Terms and conditions governing the use of Convo messaging, calls, live streaming, Status updates, Reels, and Channels.",
+  alternates: { canonical: "/terms" },
+  openGraph: {
+    title: "Terms & Conditions — Convo",
+    description:
+      "Community guidelines and terms governing the use of Convo.",
+    url: "/terms",
+  },
 };
 
 const SECTIONS: LegalSection[] = [

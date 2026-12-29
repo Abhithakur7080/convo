@@ -13,7 +13,16 @@ import ConvoLogo from "@/components/ConvoLogo";
 import { Card, CardContent } from "@/components/ui/card";
 
 export const metadata: Metadata = {
-  title: "Convo - About",
+  title: "About Convo",
+  description:
+    "Learn about Convo features: direct messages, group channels, end-to-end encrypted chats, voice & video calls, 24-hour Status updates, Reels, and custom themes.",
+  alternates: { canonical: "/about-us" },
+  openGraph: {
+    title: "About Convo",
+    description:
+      "Fast, private messaging with direct chats, group channels, calls, Status updates, Reels, and illustrated themes.",
+    url: "/about-us",
+  },
 };
 
 const FEATURES = [

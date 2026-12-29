@@ -4,7 +4,10 @@ import Chat from "@/components/Chat";
 import ProtectedRoute from "@/components/ProtectedRoute";
 
 export const metadata: Metadata = {
-  title: "Convo - Chats & Channels",
+  title: "Chats & Channels",
+  description:
+    "Send end-to-end encrypted direct messages, chat in group rooms, react, reply, forward, and start instant voice or video calls on Convo.",
+  alternates: { canonical: "/" },
 };
 
 export default function HomePage() {

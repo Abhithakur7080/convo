@@ -3,9 +3,16 @@ import Link from "next/link";
 import LegalLayout, { type LegalSection } from "@/components/LegalLayout";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy - Convo",
+  title: "Privacy Policy",
   description:
-    "How Convo collects, protects, and handles your personal information and private conversations.",
+    "How Convo collects, protects, and handles your personal information, encrypted conversations, calls, and shared media.",
+  alternates: { canonical: "/privacy" },
+  openGraph: {
+    title: "Privacy Policy — Convo",
+    description:
+      "How Convo protects your account, private messages, calls, and media.",
+    url: "/privacy",
+  },
 };
 
 const SECTIONS: LegalSection[] = [

@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { isMongoConfigured } from "@/lib/mongodb";
+import { mongoStore } from "@/lib/mongo-store";
 import type {
   BroadcastChannelItem,
   BroadcastPost,
@@ -324,7 +326,7 @@ function slugifyChannelId(name: string): string {
   return base || `room-${crypto.randomUUID().slice(0, 6)}`;
 }
 
-export const localDb = {
+const fileLocalDb = {
   // --- Users ---
   async findUserById(id: string): Promise<DbUser | null> {
     return getDb().users.find((u) => u.id === id) ?? null;
@@ -1284,3 +1286,12 @@ export const localDb = {
     return submission;
   },
 };
+
+export const localDb: typeof fileLocalDb = new Proxy(fileLocalDb, {
+  get(target, prop, receiver) {
+    if (isMongoConfigured() && prop in mongoStore) {
+      return mongoStore[prop as keyof typeof mongoStore];
+    }
+    return Reflect.get(target, prop, receiver);
+  },
+});
