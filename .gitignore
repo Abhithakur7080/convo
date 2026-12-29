@@ -5,14 +5,23 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
-lerna-debug.log*
 
 node_modules
 package-lock.json
 .env
+.env*.local
+!.env.example
 dist
 dist-ssr
-*.local
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Local database & uploaded media files
+data/
+public/uploads/*
+!public/uploads/.gitkeep
 
 # Editor directories and files
 .vscode/*

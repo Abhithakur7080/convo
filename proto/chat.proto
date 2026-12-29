@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package convo.forum.v1;
+
+service ForumService {
+  rpc ListChannels(ListChannelsRequest) returns (ListChannelsResponse);
+  rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse);
+  rpc SendMessage(SendMessageRequest) returns (MessageResponse);
+  rpc StreamMessages(StreamMessagesRequest) returns (stream MessageResponse);
+}
+
+message Channel {
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  string last_message = 4;
+  string last_sender_name = 5;
+  int32 message_count = 6;
+}
+
+message MessageResponse {
+  string id = 1;
+  string channel_id = 2;
+  string sender_id = 3;
+  string sender_name = 4;
+  string user_img = 5;
+  string text = 6;
+  string img = 7;
+  string time = 8;
+  string created_at = 9;
+}
+
+message ListChannelsRequest {}
+
+message ListChannelsResponse {
+  repeated Channel channels = 1;
+}
+
+message ListMessagesRequest {
+  string channel_id = 1;
+}
+
+message ListMessagesResponse {
+  repeated MessageResponse messages = 1;
+}
+
+message SendMessageRequest {
+  string channel_id = 1;
+  string sender_id = 2;
+  string sender_name = 3;
+  string text = 4;
+  string img = 5;
+  string time = 6;
+}
+
+message StreamMessagesRequest {
+  string channel_id = 1;
+}

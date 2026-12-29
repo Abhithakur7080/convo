@@ -1,64 +1,68 @@
-<h1 align="center" style="font-size: 36px;"><img src="https://github.com/Abhithakur7080/convo/assets/119639453/7c1fda02-5125-479f-bc91-4b5b457eafde" width=30/> CONVO</h1>
+<h1 align="center" style="font-size: 36px;"><img src="https://github.com/Abhithakur7080/convo/assets/119639453/7c1fda02-5125-479f-bc91-4b5b457eafde" width="30"/> CONVO</h1>
 
-# Welcome to convo
-This project provides users with a seamless chatting experience, featuring real-time messaging, authentication, and various other functionalities.
+# Convo
 
-## Hosted Link
-[explore](https://convo-live.netlify.app) 
+A **full-screen Discord & WhatsApp-inspired encrypted chat app** where registered members can **message any other registered person directly** (one click from the sidebar — just like Discord Direct Messages), chat in **Group Channels**, post **24h Status updates**, and share **Reels**, all with **AES-256-GCM End-to-End Encryption**.
 
-## Features
+## Quick Start
 
-- **Real-time Chatting:** Users can chat with each other in real-time, ensuring fast and responsive communication.
-- **Authentication:** Secure user authentication is implemented to ensure that only registered users can access the chat features.
-- **Contact Us:** Users can reach out to developers or support staff using the contact us feature, providing feedback or seeking assistance.
-- **State Management:** Redux Toolkit is used for efficient state management across the application, ensuring consistent and reliable data handling.
-- **Responsive Design:** The application is designed to be responsive, providing a consistent experience across various devices and screen sizes.
-- **Styling with SCSS:** Styles are managed using SCSS, allowing for easy customization and maintenance of the application's appearance.
+```bash
+npm install
+npm run dev
+```
 
-## Tech Stack
+Open `http://localhost:3000` — you will be directed to `/login`. Sign up with a new account or click any of the **3 dummy accounts** (password: `password123`):
 
-- React.js
-- Firebase (for real-time database and authentication)
-- Redux Toolkit
-- Context API
-- SCSS
+| Name | Email | Password |
+| --- | --- | --- |
+| Aarav Sharma | `aarav@convo.local` | `password123` |
+| Maya Patel | `maya@convo.local` | `password123` |
+| Kabir Verma | `kabir@convo.local` | `password123` |
 
-## Screenshots
-#### Login page
-![Login](https://github.com/Abhithakur7080/convo/assets/119639453/327e60ec-c19c-4a0f-aa0b-1a5ba291c9ee)
+## End-to-End Encryption (Web Crypto API)
 
-#### Register page
-![Register](https://github.com/Abhithakur7080/convo/assets/119639453/bb266f57-026e-473c-a6d8-aac4de99e789)
+- **Algorithm:** `AES-256-GCM` with a fresh random 96-bit IV per message and per uploaded image (`src/lib/e2ee.ts`).
+- **Zero-Plaintext Server:** `./data/convo-db.json` and `public/uploads/*.bin` store **only ciphertext** (`text` is always `""` on encrypted messages, and channel previews show `Encrypted message` / `Encrypted photo`).
+- **Private Room Keys:** Click the **Lock / Fingerprint** pill in any channel header to:
+  - Verify the active SHA-256 key fingerprint (`XXXX-XXXX`).
+  - Set a custom passphrase (derived via `PBKDF2-SHA256`, 100,000 iterations).
+  - Generate a random 256-bit room key.
+  - Copy an encrypted invite link (`/?channel=<id>#key=<base64url>`). Because URL `#fragments` are never sent in HTTP requests, the server never sees your key.
 
-#### Homepage(no chats)
-![Hompage-no-chats](https://github.com/Abhithakur7080/convo/assets/119639453/4456bb8e-600e-4c47-ac7c-d55c1692e301)
+## Default Channels
 
-#### Homepage(with chats)
-![Homepage-with-chats](https://github.com/Abhithakur7080/convo/assets/119639453/867d74ce-0e7f-4e19-b0e1-a216227286bb)
-#### Setting page
-![Setting-page](https://github.com/Abhithakur7080/convo/assets/119639453/02d0afc6-a26f-4f96-ae1d-85285dcb1968)
+Starts clean (zero demo users and zero fake messages) with 4 public channels stored in `./data/convo-db.json`:
 
-#### Contact us page
-![Contact-us-page](https://github.com/Abhithakur7080/convo/assets/119639453/27d4692b-aac8-4371-8388-ba9cf2326f94)
+- **General** — Open global chat for everyone
+- **Tech & Code** — Share builds, questions, bugs, and ideas
+- **Random** — Casual talk, memes, music, and everything else
+- **Announcements** — Updates and community highlights
 
-#### About us page
-![About-us-page](https://github.com/Abhithakur7080/convo/assets/119639453/57720383-de61-4413-8325-16c3d133342d)
+Anyone can create additional public channels using the **`+`** button in the sidebar.
 
+## API Endpoints
 
-## Installation
+- `GET /api/channels` — List all public channels + live online count
+- `POST /api/channels` — Create a new public channel
+- `GET /api/channels/[channelId]/messages` — Fetch messages in a channel
+- `POST /api/channels/[channelId]/messages` — Post a message (optimistic + live SSE broadcast)
+- `GET /api/events` — Public SSE stream (`forum:message`, `forum:channel`, `forum:presence`)
+- `POST /api/upload` — Upload an image attachment (PNG/JPEG/WebP/GIF, max 5 MB)
+- `POST /api/contact` — Submit feedback or support message
 
-To run this project locally, follow these steps:
+## gRPC Server (`proto/chat.proto`)
 
-1. Clone the repository: `git clone https://github.com/Abhithakur7080/convo`
-2. Navigate to the project directory: `cd convo`
-3. Install dependencies: `npm install` or `npm i`
-4. Start the development server: `npm run dev`
+```bash
+npm run grpc
+```
 
-## Contributing
+Exposes `convo.forum.v1.ForumService` (`ListChannels`, `ListMessages`, `SendMessage`, and server-streaming `StreamMessages`) on `0.0.0.0:50051`.
 
-We welcome contributions from the community! If you have any suggestions or improvements, feel free to fork the repository, make changes, and submit pull requests.
+## Scripts
 
-## Contact
-
-If you have any questions or feedback regarding this project, don't hesitate to reach out to us at [abhijeetthakur7080@gmail.com](mailto:abhijeetthakur7080@gmail.com).
-
+- `npm run dev` — Start Next.js dev server
+- `npm run grpc` — Start standalone gRPC server
+- `npm run typecheck` — Run `tsc --noEmit`
+- `npm run lint` — Run ESLint 9 flat config (`eslint .`)
+- `npm run build` — Production build
+- `npm start` — Start production server
