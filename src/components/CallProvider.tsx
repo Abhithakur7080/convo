@@ -1722,16 +1722,18 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
             </div>
 
             {whiteboardOpen ? (
-              <CallWhiteboard
-                remoteScene={whiteboardRemoteScene}
-                remoteClearTick={whiteboardClearTick}
-                onSceneChange={handleWhiteboardSceneChange}
-                onClear={handleWhiteboardClear}
-                onClose={() => {
-                  setWhiteboardOpen(false);
-                  setDesktopFullscreen(false);
-                }}
-              />
+              <div className="hidden min-h-0 flex-1 flex-col pt-14 pb-20 sm:flex sm:pt-16">
+                <CallWhiteboard
+                  remoteScene={whiteboardRemoteScene}
+                  remoteClearTick={whiteboardClearTick}
+                  onSceneChange={handleWhiteboardSceneChange}
+                  onClear={handleWhiteboardClear}
+                  onClose={() => {
+                    setWhiteboardOpen(false);
+                    setDesktopFullscreen(false);
+                  }}
+                />
+              </div>
             ) : null}
 
             <div className={cn("contents", whiteboardOpen && "sm:hidden")}>
@@ -1902,7 +1904,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
 
             {/* In-Call Chat Drawer (bottom sheet on mobile, side drawer on desktop) */}
             {callPanel === "chat" && (
-              <aside className="absolute inset-x-0 bottom-0 z-40 flex h-[65dvh] shrink-0 flex-col rounded-t-3xl border-t border-white/15 bg-[#111b21] shadow-2xl sm:static sm:h-auto sm:w-80 sm:rounded-none sm:border-l sm:border-t-0 sm:shadow-none">
+              <aside className="absolute inset-x-0 bottom-20 z-40 flex h-[60dvh] shrink-0 flex-col rounded-t-3xl border-t border-white/15 bg-[#111b21] shadow-2xl sm:static sm:h-auto sm:w-80 sm:rounded-none sm:border-l sm:border-t-0 sm:pt-16 sm:pb-20 sm:shadow-none">
                 <div
                   aria-hidden="true"
                   className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-white/25 sm:hidden"
