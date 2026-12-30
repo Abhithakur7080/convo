@@ -202,7 +202,11 @@ export const useSendMessageMutation = () => {
         optimisticMessage,
       ]);
 
-      const preview = vars.image ? "Encrypted photo" : "Encrypted message";
+      const preview = vars.image
+        ? vars.image.type.startsWith("video/")
+          ? "Encrypted video"
+          : "Encrypted photo"
+        : "Encrypted message";
       const nowIso = new Date().toISOString();
       queryClient.setQueryData<ForumChannel[]>(queryKeys.channels, (old) =>
         old?.map((c) =>

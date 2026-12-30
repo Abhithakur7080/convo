@@ -99,6 +99,7 @@ const Input2 = ({
     () => (image ? URL.createObjectURL(image) : ""),
     [image]
   );
+  const isVideoAttachment = Boolean(image?.type.startsWith("video/"));
 
   useEffect(() => {
     if (!imagePreview) return;
@@ -245,21 +246,30 @@ const Input2 = ({
         </div>
       )}
 
-      {/* Selected image preview strip */}
+      {/* Selected media preview strip */}
       {imagePreview && !editingMessage && (
         <div className="mb-2 flex animate-slide-up items-center gap-3 rounded-xl border border-wa-divider bg-wa-sidebar p-2 shadow-xs">
-          <img
-            src={imagePreview}
-            alt="Attachment preview"
-            className="h-14 w-14 rounded-lg object-cover"
-          />
+          {isVideoAttachment ? (
+            <video
+              src={imagePreview}
+              muted
+              playsInline
+              className="h-14 w-14 rounded-lg bg-black object-cover"
+            />
+          ) : (
+            <img
+              src={imagePreview}
+              alt="Attachment preview"
+              className="h-14 w-14 rounded-lg object-cover"
+            />
+          )}
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-medium text-foreground">
               {image?.name}
             </p>
             <p className="flex items-center gap-1 text-[11px] text-wa-teal dark:text-[#d9fdd3]">
               <Lock className="h-3 w-3" />
-              Private &amp; encrypted photo ready to send
+              Private &amp; encrypted {isVideoAttachment ? "video" : "photo"} ready to send
             </p>
           </div>
           <button
@@ -291,14 +301,32 @@ const Input2 = ({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
+              accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
               className="hidden"
               id="addFile1"
-              onChange={(e) => setImage(e.target.files?.[0] ?? null)}
+              onChange={(e) => {
+                const file = e.target.files?.[0] ?? null;
+                if (!file) {
+                  setImage(null);
+                  return;
+                }
+                const isVideo = file.type.startsWith("video/");
+                const maxBytes = isVideo ? 25 * 1024 * 1024 : 5 * 1024 * 1024;
+                if (file.size > maxBytes) {
+                  toast.error(
+                    isVideo
+                      ? "Video must be 25 MB or smaller."
+                      : "Image must be 5 MB or smaller."
+                  );
+                  e.target.value = "";
+                  return;
+                }
+                setImage(file);
+              }}
             />
             <label
               htmlFor="addFile1"
-              title="Attach image"
+              title="Attach photo or video"
               className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-wa-icon transition-colors hover:bg-wa-active"
             >
               <ImagePlus className="h-[21px] w-[21px]" />

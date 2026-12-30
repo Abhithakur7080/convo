@@ -77,9 +77,9 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
-    } else if (file.size > MAX_IMAGE_BYTES) {
+    } else if (file.size > MAX_VIDEO_BYTES) {
       return NextResponse.json(
-        { error: "Encrypted attachment must be 5 MB or smaller." },
+        { error: "Encrypted attachment must be 25 MB or smaller." },
         { status: 413 }
       );
     }

@@ -61,12 +61,16 @@ function ModalShell({
       role="dialog"
       aria-modal="true"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-black/55 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex animate-fade-in items-end justify-center bg-black/55 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm animate-scale-up-center rounded-xl border border-wa-divider bg-card p-5 shadow-2xl"
+        className="max-h-[88dvh] w-full max-w-sm animate-slide-up overflow-y-auto rounded-t-3xl border border-wa-divider bg-card px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 shadow-2xl sm:animate-scale-up-center sm:rounded-xl sm:p-5"
       >
+        <div
+          aria-hidden="true"
+          className="mx-auto mb-3 h-1 w-10 rounded-full bg-wa-divider sm:hidden"
+        />
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2 text-base font-semibold text-foreground">
             {icon}

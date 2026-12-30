@@ -1227,7 +1227,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
         <div
           role="alertdialog"
           aria-modal="true"
-          className="fixed bottom-5 right-5 z-50 w-[330px] animate-scale-up-center rounded-2xl border border-wa-divider bg-[#111b21] p-4 text-white shadow-2xl"
+          className="fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-50 animate-slide-up rounded-3xl border border-white/15 bg-[#111b21]/95 p-4 text-white shadow-2xl backdrop-blur-md sm:inset-auto sm:bottom-5 sm:right-5 sm:w-[330px] sm:animate-scale-up-center sm:rounded-2xl sm:border-wa-divider sm:bg-[#111b21]"
         >
           <div className="flex items-center gap-3">
             <div className="relative">
@@ -1326,7 +1326,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
 
       {/* Minimized Floating Call Bar */}
       {currentCall && minimized && (
-        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-full border border-white/15 bg-[#111b21] px-4 py-2.5 text-white shadow-2xl">
+        <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-50 flex items-center gap-3 rounded-full border border-white/15 bg-[#111b21]/95 px-4 py-2.5 text-white shadow-2xl backdrop-blur-md sm:bottom-5 sm:right-5 sm:bg-[#111b21]">
           {currentCall.mode === "stream" ? (
             <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold uppercase">
               LIVE
@@ -1365,7 +1365,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
           className="fixed inset-0 z-50 flex flex-col bg-[#0b141a] text-white"
         >
           {/* Top Bar */}
-          <header className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-5">
+          <header className="flex min-h-16 shrink-0 items-center justify-between border-b border-white/10 px-4 pt-[env(safe-area-inset-top)] sm:px-5">
             <div className="flex items-center gap-3">
               {currentCall.mode === "stream" ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide">
@@ -1471,9 +1471,13 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               </div>
             </div>
 
-            {/* In-Call Chat Drawer */}
+            {/* In-Call Chat Drawer (bottom sheet on mobile, side drawer on desktop) */}
             {callPanel === "chat" && (
-              <aside className="flex w-72 shrink-0 flex-col border-l border-white/10 bg-[#111b21] sm:w-80">
+              <aside className="absolute inset-x-0 bottom-0 z-40 flex h-[65dvh] shrink-0 flex-col rounded-t-3xl border-t border-white/15 bg-[#111b21] shadow-2xl sm:static sm:h-auto sm:w-80 sm:rounded-none sm:border-l sm:border-t-0 sm:shadow-none">
+                <div
+                  aria-hidden="true"
+                  className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-white/25 sm:hidden"
+                />
                 <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
                   <h3 className="text-sm font-semibold">In-call messages</h3>
                   <button
@@ -1542,7 +1546,11 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
 
             {/* Add People Popover */}
             {callPanel === "people" && (
-              <div className="absolute bottom-3 left-1/2 z-40 w-80 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-2xl border border-white/15 bg-[#182229] p-3 text-white shadow-2xl">
+              <div className="absolute inset-x-2 bottom-2 z-40 rounded-3xl border border-white/15 bg-[#182229] p-4 text-white shadow-2xl sm:inset-auto sm:bottom-3 sm:left-1/2 sm:w-80 sm:max-w-[calc(100%-2rem)] sm:-translate-x-1/2 sm:rounded-2xl sm:p-3">
+                <div
+                  aria-hidden="true"
+                  className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-white/25 sm:hidden"
+                />
                 <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-2">
                   <div>
                     <h3 className="text-sm font-semibold">Add people</h3>
@@ -1607,7 +1615,11 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
 
             {/* Effects (Background & Video Filters) Popover */}
             {callPanel === "effects" && (
-              <div className="absolute bottom-3 left-1/2 z-40 w-80 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-2xl border border-white/15 bg-[#182229] p-3.5 text-white shadow-2xl">
+              <div className="absolute inset-x-2 bottom-2 z-40 rounded-3xl border border-white/15 bg-[#182229] p-4 text-white shadow-2xl sm:inset-auto sm:bottom-3 sm:left-1/2 sm:w-80 sm:max-w-[calc(100%-2rem)] sm:-translate-x-1/2 sm:rounded-2xl sm:p-3.5">
+                <div
+                  aria-hidden="true"
+                  className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-white/25 sm:hidden"
+                />
                 <div className="mb-2.5 flex items-center justify-between border-b border-white/10 pb-2">
                   <h3 className="text-sm font-semibold">
                     Background & filters
@@ -1693,8 +1705,8 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
             )}
           </div>
 
-          {/* Control Bar */}
-          <footer className="flex min-h-20 shrink-0 flex-wrap items-center justify-center gap-2 border-t border-white/10 bg-[#111b21] px-3 py-2.5 sm:gap-3">
+          {/* Control Bar (single-row scrollable dock on mobile, centered on desktop) */}
+          <footer className="thin-scrollbar flex min-h-20 shrink-0 flex-nowrap items-center justify-start gap-2 overflow-x-auto border-t border-white/10 bg-[#111b21] px-3 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 sm:flex-wrap sm:justify-center sm:gap-3 sm:overflow-visible sm:pb-2.5">
             {currentCall.role !== "viewer" && (
               <>
                 <button
@@ -1703,7 +1715,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
                   title={muted ? "Unmute mic" : "Mute mic"}
                   aria-label={muted ? "Unmute mic" : "Mute mic"}
                   className={cn(
-                    "flex h-11 w-11 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                    "flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
                     muted
                       ? "bg-rose-600/90 text-white hover:bg-rose-600"
                       : "bg-white/15 text-white hover:bg-white/25"
@@ -1722,7 +1734,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
                   title={cameraOff ? "Start camera" : "Stop camera"}
                   aria-label={cameraOff ? "Turn camera on" : "Turn camera off"}
                   className={cn(
-                    "flex h-11 w-11 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                    "flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
                     cameraOff
                       ? "bg-rose-600/90 text-white hover:bg-rose-600"
                       : "bg-white/15 text-white hover:bg-white/25"
@@ -1743,7 +1755,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
                     screenSharing ? "Stop sharing screen" : "Share screen"
                   }
                   className={cn(
-                    "flex h-11 w-11 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                    "flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
                     screenSharing
                       ? "bg-wa-green text-white hover:bg-wa-teal"
                       : "bg-white/15 text-white hover:bg-white/25"
@@ -1766,7 +1778,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               title="Add people"
               aria-label="Add people"
               className={cn(
-                "flex h-11 w-11 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                "flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
                 callPanel === "people"
                   ? "bg-wa-green text-white"
                   : "bg-white/15 text-white hover:bg-white/25"
@@ -1781,7 +1793,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               title={handRaised ? "Lower hand" : "Raise hand"}
               aria-label={handRaised ? "Lower hand" : "Raise hand"}
               className={cn(
-                "flex h-11 w-11 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                "flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
                 handRaised
                   ? "bg-amber-400 text-black hover:bg-amber-300"
                   : "bg-white/15 text-white hover:bg-white/25"
@@ -1798,7 +1810,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               title="Send reaction"
               aria-label="Send reaction"
               className={cn(
-                "flex h-11 w-11 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                "flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
                 callPanel === "reactions"
                   ? "bg-wa-green text-white"
                   : "bg-white/15 text-white hover:bg-white/25"
@@ -1815,7 +1827,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               title="Background & filters"
               aria-label="Background and filters"
               className={cn(
-                "flex h-11 w-11 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                "flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
                 callPanel === "effects"
                   ? "bg-wa-green text-white"
                   : "bg-white/15 text-white hover:bg-white/25"
@@ -1832,7 +1844,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               title="In-call messages"
               aria-label="In-call messages"
               className={cn(
-                "relative flex h-11 w-11 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                "relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
                 callPanel === "chat"
                   ? "bg-wa-green text-white"
                   : "bg-white/15 text-white hover:bg-white/25"
@@ -1850,7 +1862,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               type="button"
               onClick={leaveCall}
               aria-label="End or leave call"
-              className="flex h-11 items-center gap-2 rounded-full bg-rose-600 px-5 text-sm font-semibold text-white transition hover:bg-rose-700 sm:h-12 sm:px-6"
+              className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-rose-600 px-5 text-sm font-semibold text-white transition hover:bg-rose-700 sm:h-12 sm:px-6"
             >
               <PhoneOff className="h-5 w-5" />
               <span>{currentCall.mode === "stream" ? "Leave" : "End"}</span>

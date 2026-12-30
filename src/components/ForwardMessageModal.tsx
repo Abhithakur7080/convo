@@ -89,12 +89,16 @@ const ForwardMessageModal = ({ text, onClose }: ForwardMessageModalProps) => {
       role="dialog"
       aria-modal="true"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-black/55 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex animate-fade-in items-end justify-center bg-black/55 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[80vh] w-full max-w-md animate-scale-up-center flex-col overflow-hidden rounded-xl border border-wa-divider bg-card shadow-2xl"
+        className="flex max-h-[85dvh] w-full max-w-md animate-slide-up flex-col overflow-hidden rounded-t-3xl border border-wa-divider bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl sm:max-h-[80vh] sm:animate-scale-up-center sm:rounded-xl sm:pb-0"
       >
+        <div
+          aria-hidden="true"
+          className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-wa-divider sm:hidden"
+        />
         <div className="flex items-center justify-between border-b border-wa-divider px-4 py-3">
           <div className="flex items-center gap-2">
             <Forward className="h-4 w-4 text-wa-green" />

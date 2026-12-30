@@ -49,6 +49,200 @@ function getSenderColor(seed: string): string {
   return SENDER_COLORS[hash % SENDER_COLORS.length] ?? "#008069";
 }
 
+// Safely linkify URLs (http/https/www) and phone numbers without dangerouslySetInnerHTML.
+const LINK_OR_PHONE_REGEX =
+  /((?:https?:\/\/|www\.)[^\s<]+)|(\+?\d[\d\s().-]{6,}\d)/gi;
+
+// WhatsApp inline formatting: ```code```, `mono`, *bold*, _italic_, ~strike~
+const INLINE_FORMAT_REGEX =
+  /(`[^`\n]+`)|(\*(?=[^\s*])[^*\n]+(?<=[^\s*])\*)|(_(?=[^\s_])[^_\n]+(?<=[^\s_])_)|(~(?=[^\s~])[^~\n]+(?<=[^\s~])~)/g;
+
+function renderLinksAndPhones(text: string, keyPrefix: string): React.ReactNode[] {
+  const parts: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  LINK_OR_PHONE_REGEX.lastIndex = 0;
+
+  while ((match = LINK_OR_PHONE_REGEX.exec(text)) !== null) {
+    const start = match.index;
+    const raw = match[0];
+
+    if (start > lastIndex) {
+      parts.push(text.slice(lastIndex, start));
+    }
+
+    if (match[1]) {
+      // Trim trailing sentence punctuation from URLs.
+      const trimmed = raw.replace(/[.,!?;:)\]]+$/, "");
+      const trailing = raw.slice(trimmed.length);
+      const href = /^https?:\/\//i.test(trimmed)
+        ? trimmed
+        : `https://${trimmed}`;
+
+      parts.push(
+        <a
+          key={`${keyPrefix}-url-${start}`}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(e) => e.stopPropagation()}
+          className="break-all text-sky-600 underline decoration-sky-500/50 underline-offset-2 hover:text-sky-700 dark:text-sky-400"
+        >
+          {trimmed}
+        </a>
+      );
+      if (trailing) parts.push(trailing);
+    } else if (match[2]) {
+      const digits = raw.replace(/\D/g, "");
+      if (digits.length >= 7 && digits.length <= 15) {
+        const telHref = raw.trim().startsWith("+") ? `+${digits}` : digits;
+        parts.push(
+          <a
+            key={`${keyPrefix}-tel-${start}`}
+            href={`tel:${telHref}`}
+            onClick={(e) => e.stopPropagation()}
+            className="text-wa-teal underline decoration-wa-green/50 underline-offset-2 hover:opacity-80 dark:text-[#7de2b8]"
+          >
+            {raw}
+          </a>
+        );
+      } else {
+        parts.push(raw);
+      }
+    }
+
+    lastIndex = start + raw.length;
+  }
+
+  if (lastIndex < text.length) {
+    parts.push(text.slice(lastIndex));
+  }
+
+  return parts;
+}
+
+function renderInlineFormatting(text: string, keyPrefix: string): React.ReactNode[] {
+  const parts: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  INLINE_FORMAT_REGEX.lastIndex = 0;
+
+  while ((match = INLINE_FORMAT_REGEX.exec(text)) !== null) {
+    const start = match.index;
+    const raw = match[0];
+
+    if (start > lastIndex) {
+      parts.push(
+        ...renderLinksAndPhones(text.slice(lastIndex, start), `${keyPrefix}-p${start}`)
+      );
+    }
+
+    if (match[1]) {
+      parts.push(
+        <code
+          key={`${keyPrefix}-c-${start}`}
+          className="rounded bg-black/8 px-1 py-0.5 font-mono text-[0.9em] dark:bg-white/12"
+        >
+          {raw.slice(1, -1)}
+        </code>
+      );
+    } else if (match[2]) {
+      parts.push(
+        <strong key={`${keyPrefix}-b-${start}`} className="font-bold">
+          {renderInlineFormatting(raw.slice(1, -1), `${keyPrefix}-b${start}`)}
+        </strong>
+      );
+    } else if (match[3]) {
+      parts.push(
+        <em key={`${keyPrefix}-i-${start}`} className="italic">
+          {renderInlineFormatting(raw.slice(1, -1), `${keyPrefix}-i${start}`)}
+        </em>
+      );
+    } else if (match[4]) {
+      parts.push(
+        <del key={`${keyPrefix}-s-${start}`} className="line-through opacity-80">
+          {renderInlineFormatting(raw.slice(1, -1), `${keyPrefix}-s${start}`)}
+        </del>
+      );
+    }
+
+    lastIndex = start + raw.length;
+  }
+
+  if (lastIndex < text.length) {
+    parts.push(
+      ...renderLinksAndPhones(text.slice(lastIndex), `${keyPrefix}-end`)
+    );
+  }
+
+  return parts;
+}
+
+function renderRichMessageText(text: string): React.ReactNode[] {
+  const blocks = text.split(/(```[\s\S]*?```)/g);
+  const nodes: React.ReactNode[] = [];
+
+  blocks.forEach((block, bi) => {
+    if (!block) return;
+
+    // Fenced monospace block ```...```
+    if (block.startsWith("```") && block.endsWith("```") && block.length >= 6) {
+      const codeContent = block.slice(3, -3).replace(/^\n|\n$/g, "");
+      nodes.push(
+        <pre
+          key={`pre-${bi}`}
+          className="my-1 overflow-x-auto rounded-md bg-black/8 px-2.5 py-1.5 font-mono text-[12.5px] leading-relaxed dark:bg-white/10"
+        >
+          <code>{codeContent}</code>
+        </pre>
+      );
+      return;
+    }
+
+    const lines = block.split("\n");
+    lines.forEach((line, li) => {
+      const key = `b${bi}-l${li}`;
+      const isQuote = /^>\s+/.test(line);
+      const bulletMatch = line.match(/^([-*])\s+(.*)$/);
+      const numberMatch = line.match(/^(\d+)\.\s+(.*)$/);
+
+      if (isQuote) {
+        nodes.push(
+          <span
+            key={key}
+            className="my-0.5 block border-l-2 border-wa-green/70 pl-2 text-muted-foreground"
+          >
+            {renderInlineFormatting(line.replace(/^>\s+/, ""), key)}
+          </span>
+        );
+      } else if (bulletMatch) {
+        nodes.push(
+          <span key={key} className="block pl-3">
+            <span className="mr-1.5 inline-block text-wa-green">•</span>
+            {renderInlineFormatting(bulletMatch[2] ?? "", key)}
+          </span>
+        );
+      } else if (numberMatch) {
+        nodes.push(
+          <span key={key} className="block pl-1">
+            <span className="mr-1.5 font-medium text-wa-teal dark:text-[#7de2b8]">
+              {numberMatch[1]}.
+            </span>
+            {renderInlineFormatting(numberMatch[2] ?? "", key)}
+          </span>
+        );
+      } else {
+        nodes.push(...renderInlineFormatting(line, key));
+        if (li < lines.length - 1) {
+          nodes.push(<br key={`${key}-br`} />);
+        }
+      }
+    });
+  });
+
+  return nodes;
+}
+
 interface MessageProps {
   message: ChatMessage;
   decryptedText: string | null;
@@ -133,6 +327,8 @@ const Message = ({
   }, [menuOpen, reactOpen]);
   const [decryptedImgUrl, setDecryptedImgUrl] = useState<string>("");
   const [imgDecryptFailed, setImgDecryptFailed] = useState(false);
+  const [mediaLoadError, setMediaLoadError] = useState(false);
+  const isVideoMessage = Boolean(message.imgMime?.startsWith("video/"));
 
   const isEncryptedImage = Boolean(
     !isDeleted && message.img && message.imgIv && keyB64
@@ -848,24 +1044,42 @@ const Message = ({
                 )}
 
                 {message.img &&
-                  (imgDecryptFailed ? (
+                  (imgDecryptFailed || mediaLoadError ? (
                     <div className="mb-1 flex items-center gap-1.5 rounded-md bg-black/5 px-3 py-2 text-xs italic text-muted-foreground dark:bg-white/5">
                       <Lock className="h-3.5 w-3.5 shrink-0" />
-                      <span>Encrypted photo (different room key)</span>
+                      <span>
+                        {imgDecryptFailed
+                          ? `Encrypted ${isVideoMessage ? "video" : "photo"} (different room key)`
+                          : `${isVideoMessage ? "Video" : "Photo"} unavailable`}
+                      </span>
                     </div>
                   ) : displayImageUrl ? (
-                    <button
-                      type="button"
-                      onClick={() => setLightboxOpen(true)}
-                      className="mb-1 block overflow-hidden rounded-md"
-                    >
-                      <img
+                    isVideoMessage ? (
+                      <video
                         src={displayImageUrl}
-                        alt="Shared photo"
-                        className="max-h-72 max-w-full rounded-md object-cover transition hover:opacity-95"
+                        controls
+                        playsInline
+                        preload="metadata"
+                        onError={() => setMediaLoadError(true)}
+                        className="mb-1 max-h-72 max-w-full rounded-md bg-black object-contain"
                       />
-                    </button>
-                  ) : null)}
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setLightboxOpen(true)}
+                        className="mb-1 block overflow-hidden rounded-md"
+                      >
+                        <img
+                          src={displayImageUrl}
+                          alt="Shared photo"
+                          onError={() => setMediaLoadError(true)}
+                          className="max-h-72 max-w-full rounded-md object-cover transition hover:opacity-95"
+                        />
+                      </button>
+                    )
+                  ) : (
+                    <div className="mb-1 h-40 w-56 animate-pulse rounded-md bg-black/10 dark:bg-white/10" />
+                  ))}
 
                 <div className="flex flex-wrap items-end justify-end gap-x-2.5 pr-1">
                   {failedDecrypt ? (
@@ -882,7 +1096,7 @@ const Message = ({
                   ) : (
                     displayText && (
                       <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-left">
-                        {displayText}
+                        {renderRichMessageText(displayText)}
                       </p>
                     )
                   )}
