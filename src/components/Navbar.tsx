@@ -235,12 +235,16 @@ const Navbar = ({ onEnterSelectChats }: NavbarProps) => {
           role="dialog"
           aria-modal="true"
           onClick={() => setNewChatOpen(false)}
-          className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex animate-fade-in items-end justify-center bg-black/50 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[75vh] w-full max-w-sm animate-scale-up-center flex-col overflow-hidden rounded-xl border border-wa-divider bg-card shadow-2xl"
+            className="flex max-h-[85dvh] w-full max-w-sm animate-slide-up flex-col overflow-hidden rounded-t-3xl border border-wa-divider bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl sm:max-h-[75vh] sm:animate-scale-up-center sm:rounded-xl sm:pb-0"
           >
+            <div
+              aria-hidden="true"
+              className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-wa-divider sm:hidden"
+            />
             <div className="flex items-center justify-between border-b border-wa-divider px-4 py-3">
               <h2 className="text-base font-semibold text-foreground">
                 New chat
@@ -329,12 +333,16 @@ const Navbar = ({ onEnterSelectChats }: NavbarProps) => {
           role="dialog"
           aria-modal="true"
           onClick={() => setGroupDialogOpen(false)}
-          className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex animate-fade-in items-end justify-center bg-black/50 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm animate-scale-up-center rounded-xl border border-wa-divider bg-card p-5 shadow-2xl"
+            className="max-h-[88dvh] w-full max-w-sm animate-slide-up overflow-y-auto rounded-t-3xl border border-wa-divider bg-card px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 shadow-2xl sm:animate-scale-up-center sm:rounded-xl sm:p-5"
           >
+            <div
+              aria-hidden="true"
+              className="mx-auto mb-3 h-1 w-10 rounded-full bg-wa-divider sm:hidden"
+            />
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-base font-semibold text-foreground">
                 Create a new group
@@ -397,12 +405,16 @@ const Navbar = ({ onEnterSelectChats }: NavbarProps) => {
           role="dialog"
           aria-modal="true"
           onClick={() => setStarredOpen(false)}
-          className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex animate-fade-in items-end justify-center bg-black/50 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[75vh] w-full max-w-md animate-scale-up-center flex-col overflow-hidden rounded-xl border border-wa-divider bg-card shadow-2xl"
+            className="flex max-h-[85dvh] w-full max-w-md animate-slide-up flex-col overflow-hidden rounded-t-3xl border border-wa-divider bg-card pb-[env(safe-area-inset-bottom)] shadow-2xl sm:max-h-[75vh] sm:animate-scale-up-center sm:rounded-xl sm:pb-0"
           >
+            <div
+              aria-hidden="true"
+              className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-wa-divider sm:hidden"
+            />
             <div className="flex items-center justify-between border-b border-wa-divider px-4 py-3">
               <div className="flex items-center gap-2">
                 <Star className="h-4 w-4 fill-amber-400 text-amber-400" />

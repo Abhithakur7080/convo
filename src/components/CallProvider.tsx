@@ -12,11 +12,14 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import {
   Hand,
+  LayoutGrid,
+  Maximize,
   Maximize2,
   MessageSquare,
   Mic,
   MicOff,
   Minimize2,
+  MoreVertical,
   Phone,
   PhoneOff,
   Radio,
@@ -190,6 +193,9 @@ const VideoTile = ({
   bgClassName = "bg-[#202c33]",
   isSelf = false,
   isHost = false,
+  compact = false,
+  className,
+  onClick,
 }: {
   stream: MediaStream | null;
   name: string;
@@ -202,6 +208,9 @@ const VideoTile = ({
   bgClassName?: string;
   isSelf?: boolean;
   isHost?: boolean;
+  compact?: boolean;
+  className?: string;
+  onClick?: () => void;
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hasVideo =
@@ -220,16 +229,36 @@ const VideoTile = ({
 
   return (
     <div
+      onClick={onClick}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") onClick();
+            }
+          : undefined
+      }
       className={cn(
-        "relative flex aspect-video max-h-[calc(100dvh-13rem)] w-full items-center justify-center overflow-hidden rounded-2xl border border-white/10 shadow-lg",
+        "relative flex items-center justify-center overflow-hidden border border-white/10 shadow-lg",
+        compact
+          ? "rounded-2xl border-2 border-white/30 shadow-2xl"
+          : "aspect-video max-h-[calc(100dvh-13rem)] w-full rounded-2xl",
+        onClick && "cursor-pointer transition hover:brightness-110 active:scale-[0.99]",
         bgClassName,
-        handRaised && "ring-2 ring-amber-400"
+        handRaised && "ring-2 ring-amber-400",
+        className
       )}
     >
       {handRaised && (
-        <div className="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-1 text-xs font-bold text-black shadow-md">
+        <div
+          className={cn(
+            "absolute z-10 inline-flex items-center gap-1 rounded-full bg-amber-400 font-bold text-black shadow-md",
+            compact ? "right-1.5 top-1.5 px-1.5 py-0.5 text-[10px]" : "right-3 top-3 px-2.5 py-1 text-xs"
+          )}
+        >
           <span>✋</span>
-          <span>Hand</span>
+          {!compact && <span>Hand</span>}
         </div>
       )}
       {stream && (
@@ -328,7 +357,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   const [selectedFilter, setSelectedFilter] = useState<CallFilterId>("none");
   const [selectedBg, setSelectedBg] = useState<CallBackgroundId>("default");
   const [callPanel, setCallPanel] = useState<
-    "none" | "people" | "effects" | "chat" | "reactions"
+    "none" | "people" | "effects" | "chat" | "reactions" | "more"
   >("none");
   const [callMessages, setCallMessages] = useState<CallChatMessage[]>([]);
   const [callChatDraft, setCallChatDraft] = useState("");
@@ -338,7 +367,9 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   >([]);
   const [minimized, setMinimized] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
-  const callPanelRef = useRef<"none" | "people" | "effects" | "chat" | "reactions">("none");
+  const [layoutMode, setLayoutMode] = useState<"spotlight" | "grid">("spotlight");
+  const [pinnedUserId, setPinnedUserId] = useState<string | null>(null);
+  const callPanelRef = useRef<"none" | "people" | "effects" | "chat" | "reactions" | "more">("none");
   useEffect(() => {
     callPanelRef.current = callPanel;
   }, [callPanel]);
@@ -500,6 +531,8 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
     setCallChatDraft("");
     setUnreadCallChat(0);
     setFloatingReactions([]);
+    setPinnedUserId(null);
+    setLayoutMode("spotlight");
   }, [stopAllMedia]);
 
   const spawnFloatingReaction = useCallback(
@@ -1397,14 +1430,41 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setMinimized(true)}
-              aria-label="Minimize call"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 hover:bg-white/20"
-            >
-              <Minimize2 className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-2">
+              {peerList.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLayoutMode((m) => (m === "spotlight" ? "grid" : "spotlight"))
+                  }
+                  title={
+                    layoutMode === "spotlight"
+                      ? "Switch to grid layout"
+                      : "Switch to full-screen layout"
+                  }
+                  aria-label={
+                    layoutMode === "spotlight"
+                      ? "Switch to grid layout"
+                      : "Switch to full-screen layout"
+                  }
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 hover:bg-white/20"
+                >
+                  {layoutMode === "spotlight" ? (
+                    <LayoutGrid className="h-4 w-4" />
+                  ) : (
+                    <Maximize className="h-4 w-4" />
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setMinimized(true)}
+                aria-label="Minimize call"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 hover:bg-white/20"
+              >
+                <Minimize2 className="h-4 w-4" />
+              </button>
+            </div>
           </header>
 
           {/* Adaptive Media Grid + Optional In-Call Side Drawer */}
@@ -1425,41 +1485,132 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               ))}
             </div>
 
-            <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-4 sm:p-5">
-              <div className={cn("grid w-full gap-3 sm:gap-4", gridCols)}>
-                <VideoTile
-                  stream={screenSharing && screenStream ? screenStream : localStream}
-                  name={user?.displayName ?? "You"}
-                  photo={user?.photoURL || "/user.png"}
-                  muted={muted}
-                  cameraOff={cameraOff && !screenSharing}
-                  screenSharing={screenSharing}
-                  handRaised={handRaised}
-                  videoFilter={
-                    VIDEO_FILTERS.find((f) => f.id === selectedFilter)?.css ?? "none"
-                  }
-                  bgClassName={
-                    CALL_BACKGROUNDS.find((b) => b.id === selectedBg)?.className ??
-                    "bg-[#202c33]"
-                  }
-                  isSelf
-                  isHost={currentCall.role === "host"}
-                />
+            {(() => {
+              const selfFilterCss =
+                VIDEO_FILTERS.find((f) => f.id === selectedFilter)?.css ?? "none";
+              const selfBgClass =
+                CALL_BACKGROUNDS.find((b) => b.id === selectedBg)?.className ??
+                "bg-[#202c33]";
+              const selfId = user?.uid ?? "self";
+              const participants = [
+                {
+                  id: selfId,
+                  stream: screenSharing && screenStream ? screenStream : localStream,
+                  name: user?.displayName ?? "You",
+                  photo: user?.photoURL || "/user.png",
+                  muted,
+                  cameraOff: cameraOff && !screenSharing,
+                  screenSharing,
+                  handRaised,
+                  videoFilter: selfFilterCss,
+                  bgClassName: selfBgClass,
+                  isSelf: true,
+                  isHost: currentCall.role === "host",
+                },
+                ...peerList.map((peer) => ({
+                  id: peer.userId,
+                  stream: peer.stream,
+                  name: peer.userName,
+                  photo: peer.userPhoto,
+                  muted: peer.muted,
+                  cameraOff: peer.cameraOff,
+                  screenSharing: peer.screenSharing,
+                  handRaised: Boolean(peer.handRaised),
+                  videoFilter: "none",
+                  bgClassName: "bg-[#202c33]",
+                  isSelf: false,
+                  isHost: false,
+                })),
+              ];
 
-                {peerList.map((peer) => (
-                  <VideoTile
-                    key={peer.userId}
-                    stream={peer.stream}
-                    name={peer.userName}
-                    photo={peer.userPhoto}
-                    muted={peer.muted}
-                    cameraOff={peer.cameraOff}
-                    screenSharing={peer.screenSharing}
-                    handRaised={Boolean(peer.handRaised)}
-                  />
-                ))}
-              </div>
-            </div>
+              const useSpotlight =
+                layoutMode === "spotlight" && participants.length >= 2;
+
+              if (useSpotlight) {
+                const defaultFocusId = peerList[0]?.userId ?? selfId;
+                const activeFocusId =
+                  pinnedUserId && participants.some((p) => p.id === pinnedUserId)
+                    ? pinnedUserId
+                    : defaultFocusId;
+                const focused =
+                  participants.find((p) => p.id === activeFocusId) ??
+                  participants[0]!;
+                const others = participants.filter((p) => p.id !== focused.id);
+
+                return (
+                  <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden sm:p-4">
+                    <VideoTile
+                      stream={focused.stream}
+                      name={focused.name}
+                      photo={focused.photo}
+                      muted={focused.muted}
+                      cameraOff={focused.cameraOff}
+                      screenSharing={focused.screenSharing}
+                      handRaised={focused.handRaised}
+                      videoFilter={focused.videoFilter}
+                      bgClassName={focused.bgClassName}
+                      isSelf={focused.isSelf}
+                      isHost={focused.isHost}
+                      className="h-full max-h-none w-full rounded-none border-0 sm:rounded-2xl sm:border sm:border-white/10"
+                    />
+
+                    {/* Corner PiP thumbnails — tap any tile to swap it into full screen */}
+                    <div className="thin-scrollbar absolute bottom-3 right-3 z-20 flex max-h-[60%] flex-col gap-2 overflow-y-auto sm:bottom-6 sm:right-6">
+                      {others.map((tile) => (
+                        <VideoTile
+                          key={tile.id}
+                          stream={tile.stream}
+                          name={tile.name}
+                          photo={tile.photo}
+                          muted={tile.muted}
+                          cameraOff={tile.cameraOff}
+                          screenSharing={tile.screenSharing}
+                          handRaised={tile.handRaised}
+                          videoFilter={tile.videoFilter}
+                          bgClassName={tile.bgClassName}
+                          isSelf={tile.isSelf}
+                          isHost={tile.isHost}
+                          compact
+                          onClick={() => setPinnedUserId(tile.id)}
+                          className="h-32 w-24 sm:h-36 sm:w-52"
+                        />
+                      ))}
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-3 sm:p-5">
+                  <div className={cn("grid w-full gap-3 sm:gap-4", gridCols)}>
+                    {participants.map((tile) => (
+                      <VideoTile
+                        key={tile.id}
+                        stream={tile.stream}
+                        name={tile.name}
+                        photo={tile.photo}
+                        muted={tile.muted}
+                        cameraOff={tile.cameraOff}
+                        screenSharing={tile.screenSharing}
+                        handRaised={tile.handRaised}
+                        videoFilter={tile.videoFilter}
+                        bgClassName={tile.bgClassName}
+                        isSelf={tile.isSelf}
+                        isHost={tile.isHost}
+                        onClick={
+                          participants.length >= 2
+                            ? () => {
+                                setPinnedUserId(tile.id);
+                                setLayoutMode("spotlight");
+                              }
+                            : undefined
+                        }
+                      />
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* In-Call Chat Drawer (bottom sheet on mobile, side drawer on desktop) */}
             {callPanel === "chat" && (
@@ -1678,6 +1829,116 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               </div>
             )}
 
+            {/* More Tools Popover (mobile-first bottom sheet) */}
+            {callPanel === "more" && (
+              <div className="absolute inset-x-2 bottom-2 z-40 rounded-3xl border border-white/15 bg-[#182229] p-4 text-white shadow-2xl sm:inset-auto sm:bottom-3 sm:left-1/2 sm:w-80 sm:max-w-[calc(100%-2rem)] sm:-translate-x-1/2 sm:rounded-2xl sm:p-3.5">
+                <div
+                  aria-hidden="true"
+                  className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-white/25 sm:hidden"
+                />
+                <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2">
+                  <h3 className="text-sm font-semibold">More tools</h3>
+                  <button
+                    type="button"
+                    onClick={() => setCallPanel("none")}
+                    aria-label="Close more tools"
+                    className="rounded-full p-1 text-white/70 hover:bg-white/10 hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-[11px] font-medium">
+                  <button
+                    type="button"
+                    onClick={() => setCallPanel("people")}
+                    className="flex flex-col items-center gap-1.5 rounded-2xl bg-white/8 px-2 py-3 text-white/90 transition hover:bg-white/15"
+                  >
+                    <UserPlus className="h-5 w-5 text-wa-green" />
+                    <span className="truncate">Add people</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toggleHandRaise();
+                      setCallPanel("none");
+                    }}
+                    className={cn(
+                      "flex flex-col items-center gap-1.5 rounded-2xl px-2 py-3 transition",
+                      handRaised
+                        ? "bg-amber-400 text-black"
+                        : "bg-white/8 text-white/90 hover:bg-white/15"
+                    )}
+                  >
+                    <Hand className="h-5 w-5" />
+                    <span className="truncate">
+                      {handRaised ? "Lower hand" : "Raise hand"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCallPanel("reactions")}
+                    className="flex flex-col items-center gap-1.5 rounded-2xl bg-white/8 px-2 py-3 text-white/90 transition hover:bg-white/15"
+                  >
+                    <Smile className="h-5 w-5 text-amber-300" />
+                    <span className="truncate">Reactions</span>
+                  </button>
+                  {currentCall.role !== "viewer" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void toggleScreenShare();
+                        setCallPanel("none");
+                      }}
+                      className={cn(
+                        "flex flex-col items-center gap-1.5 rounded-2xl px-2 py-3 transition",
+                        screenSharing
+                          ? "bg-wa-green text-white"
+                          : "bg-white/8 text-white/90 hover:bg-white/15"
+                      )}
+                    >
+                      {screenSharing ? (
+                        <ScreenShareOff className="h-5 w-5" />
+                      ) : (
+                        <ScreenShare className="h-5 w-5 text-sky-300" />
+                      )}
+                      <span className="truncate">
+                        {screenSharing ? "Stop share" : "Share"}
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setCallPanel("effects")}
+                    className="flex flex-col items-center gap-1.5 rounded-2xl bg-white/8 px-2 py-3 text-white/90 transition hover:bg-white/15"
+                  >
+                    <Sparkles className="h-5 w-5 text-purple-300" />
+                    <span className="truncate">BG &amp; filters</span>
+                  </button>
+                  {peerList.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLayoutMode((m) =>
+                          m === "spotlight" ? "grid" : "spotlight"
+                        );
+                        setCallPanel("none");
+                      }}
+                      className="flex flex-col items-center gap-1.5 rounded-2xl bg-white/8 px-2 py-3 text-white/90 transition hover:bg-white/15"
+                    >
+                      {layoutMode === "spotlight" ? (
+                        <LayoutGrid className="h-5 w-5 text-emerald-300" />
+                      ) : (
+                        <Maximize className="h-5 w-5 text-emerald-300" />
+                      )}
+                      <span className="truncate">
+                        {layoutMode === "spotlight" ? "Grid view" : "Full screen"}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Reactions Picker Popover */}
             {callPanel === "reactions" && (
               <div className="absolute bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/15 bg-[#182229] px-3 py-2 shadow-2xl">
@@ -1695,8 +1956,8 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
             )}
           </div>
 
-          {/* Control Bar (single-row scrollable dock on mobile, centered on desktop) */}
-          <footer className="thin-scrollbar flex min-h-20 shrink-0 flex-nowrap items-center justify-start gap-2 overflow-x-auto border-t border-white/10 bg-[#111b21] px-3 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 sm:flex-wrap sm:justify-center sm:gap-3 sm:overflow-visible sm:pb-2.5">
+          {/* Control Bar (compact 5-button bar on mobile + More tools, full toolbar on desktop) */}
+          <footer className="flex min-h-20 shrink-0 items-center justify-around gap-2 border-t border-white/10 bg-[#111b21] px-3 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 sm:justify-center sm:gap-3 sm:pb-2.5">
             {currentCall.role !== "viewer" && (
               <>
                 <button
@@ -1705,7 +1966,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
                   title={muted ? "Unmute mic" : "Mute mic"}
                   aria-label={muted ? "Unmute mic" : "Mute mic"}
                   className={cn(
-                    "flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                    "flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition",
                     muted
                       ? "bg-rose-600/90 text-white hover:bg-rose-600"
                       : "bg-white/15 text-white hover:bg-white/25"
@@ -1724,7 +1985,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
                   title={cameraOff ? "Start camera" : "Stop camera"}
                   aria-label={cameraOff ? "Turn camera on" : "Turn camera off"}
                   className={cn(
-                    "flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                    "flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition",
                     cameraOff
                       ? "bg-rose-600/90 text-white hover:bg-rose-600"
                       : "bg-white/15 text-white hover:bg-white/25"
@@ -1745,7 +2006,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
                     screenSharing ? "Stop sharing screen" : "Share screen"
                   }
                   className={cn(
-                    "flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                    "hidden h-12 w-12 shrink-0 items-center justify-center rounded-full transition sm:flex",
                     screenSharing
                       ? "bg-wa-green text-white hover:bg-wa-teal"
                       : "bg-white/15 text-white hover:bg-white/25"
@@ -1768,7 +2029,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               title="Add people"
               aria-label="Add people"
               className={cn(
-                "flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                "hidden h-12 w-12 shrink-0 items-center justify-center rounded-full transition sm:flex",
                 callPanel === "people"
                   ? "bg-wa-green text-white"
                   : "bg-white/15 text-white hover:bg-white/25"
@@ -1783,7 +2044,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               title={handRaised ? "Lower hand" : "Raise hand"}
               aria-label={handRaised ? "Lower hand" : "Raise hand"}
               className={cn(
-                "flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                "hidden h-12 w-12 shrink-0 items-center justify-center rounded-full transition sm:flex",
                 handRaised
                   ? "bg-amber-400 text-black hover:bg-amber-300"
                   : "bg-white/15 text-white hover:bg-white/25"
@@ -1800,7 +2061,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               title="Send reaction"
               aria-label="Send reaction"
               className={cn(
-                "flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                "hidden h-12 w-12 shrink-0 items-center justify-center rounded-full transition sm:flex",
                 callPanel === "reactions"
                   ? "bg-wa-green text-white"
                   : "bg-white/15 text-white hover:bg-white/25"
@@ -1817,7 +2078,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               title="Background & filters"
               aria-label="Background and filters"
               className={cn(
-                "flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                "hidden h-12 w-12 shrink-0 items-center justify-center rounded-full transition sm:flex",
                 callPanel === "effects"
                   ? "bg-wa-green text-white"
                   : "bg-white/15 text-white hover:bg-white/25"
@@ -1838,7 +2099,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               title="In-call messages"
               aria-label="In-call messages"
               className={cn(
-                "relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                "relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition",
                 callPanel === "chat"
                   ? "bg-wa-green text-white"
                   : "bg-white/15 text-white hover:bg-white/25"
@@ -1852,14 +2113,38 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               )}
             </button>
 
+            {/* Mobile More Tools button */}
+            <button
+              type="button"
+              onClick={() =>
+                setCallPanel((p) => (p === "more" ? "none" : "more"))
+              }
+              title="More tools"
+              aria-label="More tools"
+              className={cn(
+                "flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition sm:hidden",
+                callPanel === "more" ||
+                  callPanel === "people" ||
+                  callPanel === "effects" ||
+                  callPanel === "reactions" ||
+                  handRaised
+                  ? "bg-wa-green text-white"
+                  : "bg-white/15 text-white hover:bg-white/25"
+              )}
+            >
+              <MoreVertical className="h-5 w-5" />
+            </button>
+
             <button
               type="button"
               onClick={leaveCall}
               aria-label="End or leave call"
-              className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-rose-600 px-5 text-sm font-semibold text-white transition hover:bg-rose-700 sm:h-12 sm:px-6"
+              className="flex h-12 shrink-0 items-center gap-2 rounded-full bg-rose-600 px-5 text-sm font-semibold text-white transition hover:bg-rose-700 sm:px-6"
             >
               <PhoneOff className="h-5 w-5" />
-              <span>{currentCall.mode === "stream" ? "Leave" : "End"}</span>
+              <span className="hidden sm:inline">
+                {currentCall.mode === "stream" ? "Leave" : "End"}
+              </span>
             </button>
           </footer>
         </div>
