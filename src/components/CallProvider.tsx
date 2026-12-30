@@ -44,7 +44,9 @@ import { usePeopleQuery } from "@/hooks/useSocial";
 import { apiRequest } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import CallWhiteboard from "@/components/CallWhiteboard";
+import CallWhiteboard, {
+  type RemoteWhiteboardCursor,
+} from "@/components/CallWhiteboard";
 import { cn } from "@/lib/utils";
 import type {
   ActiveCallRoom,
@@ -408,6 +410,9 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   const [whiteboardOpen, setWhiteboardOpen] = useState(false);
   const [whiteboardRemoteScene, setWhiteboardRemoteScene] = useState<string | null>(null);
   const [whiteboardClearTick, setWhiteboardClearTick] = useState(0);
+  const [whiteboardCursors, setWhiteboardCursors] = useState<
+    Record<string, RemoteWhiteboardCursor>
+  >({});
   const [minimized, setMinimized] = useState(false);
   const [desktopFullscreen, setDesktopFullscreen] = useState(false);
   const [rotatedLandscape, setRotatedLandscape] = useState(false);
@@ -593,6 +598,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
     setWhiteboardOpen(false);
     setWhiteboardRemoteScene(null);
     setWhiteboardClearTick(0);
+    setWhiteboardCursors({});
     setRotatedLandscape(false);
     try {
       screen.orientation?.unlock?.();
@@ -651,6 +657,20 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
       whiteboardScene: serialized,
     });
   }, []);
+
+  const handleWhiteboardCursorMove = useCallback(
+    (point: { x: number; y: number }) => {
+      const active = currentCallRef.current;
+      if (!active) return;
+      void sendSignal({
+        type: "media",
+        callId: active.callId,
+        channelId: active.channelId,
+        whiteboardCursor: point,
+      });
+    },
+    []
+  );
 
   const handleWhiteboardClear = useCallback(() => {
     const active = currentCallRef.current;
@@ -1130,12 +1150,27 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
           spawnFloatingReaction(signal.reactionEmoji, signal.fromUserName);
         }
         if (signal.whiteboardClear) {
+          setWhiteboardRemoteScene("[]");
           setWhiteboardClearTick((t) => t + 1);
         }
+        // Buffer remote board state in background WITHOUT auto-opening Excalidraw
+        // until the user explicitly clicks the Whiteboard button themselves.
         if (signal.whiteboardScene) {
           setWhiteboardRemoteScene(signal.whiteboardScene);
-          setWhiteboardOpen(true);
-          setDesktopFullscreen(true);
+        }
+        if (signal.whiteboardCursor) {
+          const { x, y } = signal.whiteboardCursor;
+          setWhiteboardCursors((prev) => ({
+            ...prev,
+            [signal.fromUserId]: {
+              userId: signal.fromUserId,
+              username: signal.fromUserName,
+              avatarUrl: signal.fromUserPhoto || undefined,
+              x,
+              y,
+              updatedAt: Date.now(),
+            },
+          }));
         }
         if (signal.chatText && signal.chatId) {
           const now = new Date().toLocaleTimeString(undefined, {
@@ -1726,7 +1761,9 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
                 <CallWhiteboard
                   remoteScene={whiteboardRemoteScene}
                   remoteClearTick={whiteboardClearTick}
+                  remoteCursors={whiteboardCursors}
                   onSceneChange={handleWhiteboardSceneChange}
+                  onCursorMove={handleWhiteboardCursorMove}
                   onClear={handleWhiteboardClear}
                   onClose={() => {
                     setWhiteboardOpen(false);

@@ -179,6 +179,7 @@ export interface CallSignalPayload {
   convertToGroup?: boolean;
   whiteboardScene?: string;
   whiteboardClear?: boolean;
+  whiteboardCursor?: { x: number; y: number };
 }
 
 export interface CallLogItem {

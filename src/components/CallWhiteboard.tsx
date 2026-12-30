@@ -19,15 +19,47 @@ const Excalidraw = dynamic(
   }
 );
 
+export interface RemoteWhiteboardCursor {
+  userId: string;
+  username: string;
+  avatarUrl?: string;
+  x: number;
+  y: number;
+  updatedAt: number;
+}
+
+const CURSOR_COLORS = [
+  "#00a884",
+  "#38bdf8",
+  "#fbbf24",
+  "#fb7185",
+  "#a78bfa",
+  "#34d399",
+];
+
+function getCollaboratorColor(seed: string) {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  const stroke = CURSOR_COLORS[hash % CURSOR_COLORS.length] ?? "#00a884";
+  return { background: `${stroke}33`, stroke };
+}
+
 interface ExcalidrawApiLike {
-  updateScene: (scene: { elements: readonly unknown[] }) => void;
+  updateScene: (scene: {
+    elements?: readonly unknown[];
+    collaborators?: Map<string, unknown>;
+  }) => void;
   resetScene: () => void;
 }
 
 interface CallWhiteboardProps {
   remoteScene: string | null;
   remoteClearTick: number;
+  remoteCursors: Record<string, RemoteWhiteboardCursor>;
   onSceneChange: (serializedElements: string) => void;
+  onCursorMove: (point: { x: number; y: number }) => void;
   onClear: () => void;
   onClose: () => void;
 }
@@ -35,7 +67,9 @@ interface CallWhiteboardProps {
 const CallWhiteboard = ({
   remoteScene,
   remoteClearTick,
+  remoteCursors,
   onSceneChange,
+  onCursorMove,
   onClear,
   onClose,
 }: CallWhiteboardProps) => {
@@ -43,8 +77,9 @@ const CallWhiteboard = ({
   const lastSerializedRef = useRef<string>("");
   const applyingRemoteRef = useRef(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastCursorSentRef = useRef(0);
 
-  // Apply remote Excalidraw scene updates without echoing them back.
+  // Apply remote Excalidraw scene updates (including any drawn before we opened the board).
   useEffect(() => {
     if (!api || !remoteScene) return;
     if (remoteScene === lastSerializedRef.current) return;
@@ -61,6 +96,28 @@ const CallWhiteboard = ({
       applyingRemoteRef.current = false;
     }
   }, [api, remoteScene]);
+
+  // Render live collaborator cursors with names & avatar colors via Excalidraw's native API.
+  useEffect(() => {
+    if (!api) return;
+    const now = Date.now();
+    const collaborators = new Map<string, unknown>();
+    for (const c of Object.values(remoteCursors)) {
+      if (now - c.updatedAt > 6000) continue;
+      collaborators.set(c.userId, {
+        id: c.userId,
+        username: c.username,
+        avatarUrl: c.avatarUrl,
+        color: getCollaboratorColor(c.userId),
+        pointer: {
+          x: c.x,
+          y: c.y,
+          tool: "pointer",
+        },
+      });
+    }
+    api.updateScene({ collaborators });
+  }, [api, remoteCursors]);
 
   // Handle remote clear signal.
   useEffect(() => {
@@ -94,14 +151,36 @@ const CallWhiteboard = ({
     }, 350);
   };
 
+  const handlePointerUpdate = (payload: {
+    pointer?: { x: number; y: number };
+  }) => {
+    if (!payload.pointer) return;
+    const now = Date.now();
+    if (now - lastCursorSentRef.current < 140) return;
+    lastCursorSentRef.current = now;
+    onCursorMove({
+      x: Math.round(payload.pointer.x),
+      y: Math.round(payload.pointer.y),
+    });
+  };
+
+  const activeCollaboratorCount = Object.keys(remoteCursors).length;
+
   return (
     <div className="hidden min-h-0 flex-1 flex-col bg-[#121212] sm:flex">
       {/* Compact Convo header bar above Excalidraw */}
       <div className="flex h-8 shrink-0 items-center justify-between border-b border-white/10 bg-[#111b21] px-3 text-white">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
-          <PenTool className="h-3 w-3 text-wa-green" />
-          Whiteboard
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold">
+            <PenTool className="h-3 w-3 text-wa-green" />
+            Whiteboard
+          </span>
+          {activeCollaboratorCount > 0 && (
+            <span className="rounded-full bg-wa-green/20 px-2 py-0.5 text-[10px] font-medium text-wa-green">
+              {activeCollaboratorCount + 1} live
+            </span>
+          )}
+        </div>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
@@ -140,6 +219,7 @@ const CallWhiteboard = ({
             setApi(instance as unknown as ExcalidrawApiLike)
           }
           onChange={(elements) => handleChange(elements)}
+          onPointerUpdate={(payload) => handlePointerUpdate(payload)}
         />
       </div>
     </div>
