@@ -15,8 +15,8 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuthContext } from "@/config/AuthContext";
-import { useAppDispatch } from "@/redux/hooks";
-import { closeMobileChat } from "@/redux/chatSlice";
+import { useAppDispatch, useAppSelector } from "@/redux/hooks";
+import { chatSelector, closeMobileChat } from "@/redux/chatSlice";
 import { useCall } from "@/components/CallProvider";
 import {
   useBroadcastChannelsQuery,
@@ -43,8 +43,10 @@ const NavRail = () => {
   const { data: statuses = [] } = useStatusesQuery();
   const { data: broadcastChannels = [] } = useBroadcastChannelsQuery();
   const dispatch = useAppDispatch();
+  const { mobileChatOpen } = useAppSelector(chatSelector);
   const pathname = usePathname();
   const router = useRouter();
+  const hideOnMobile = pathname === "/" && mobileChatOpen;
 
   const missedCallsCount = user?.uid
     ? callLogs.filter(
@@ -181,7 +183,10 @@ const NavRail = () => {
   return (
     <nav
       aria-label="Workspace navigation"
-      className="flex min-h-[62px] w-full shrink-0 flex-row items-center justify-around border-t border-wa-divider bg-wa-rail/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:h-full sm:min-h-0 sm:w-16 sm:flex-col sm:justify-between sm:border-r sm:border-t-0 sm:bg-wa-rail sm:px-0 sm:py-3 sm:pb-3 sm:backdrop-blur-none"
+      className={cn(
+        "flex min-h-[62px] w-full shrink-0 flex-row items-center justify-around border-t border-wa-divider bg-wa-rail/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:h-full sm:min-h-0 sm:w-16 sm:flex-col sm:justify-between sm:border-r sm:border-t-0 sm:bg-wa-rail sm:px-0 sm:py-3 sm:pb-3 sm:backdrop-blur-none",
+        hideOnMobile && "hidden sm:flex"
+      )}
     >
       <div className="flex w-full flex-row items-center justify-around sm:w-auto sm:flex-col sm:gap-2">
         <Link
