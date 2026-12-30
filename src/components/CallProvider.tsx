@@ -433,6 +433,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   const screenTrackRef = useRef<MediaStreamTrack | null>(null);
   const currentCallRef = useRef<CurrentCallState | null>(null);
   const pendingIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
+  const endedCallIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     currentCallRef.current = currentCall;
@@ -769,6 +770,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   const leaveCall = useCallback(() => {
     const active = currentCallRef.current;
     if (active) {
+      endedCallIdsRef.current.add(active.callId);
       void sendSignal({
         type: "leave",
         callId: active.callId,
@@ -1081,6 +1083,12 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
 
       if (signal.type === "invite") {
         if (active) return;
+        // Ignore stale or out-of-order invite signals for calls that already ended.
+        if (endedCallIdsRef.current.has(signal.callId)) return;
+        if (signal.createdAt) {
+          const ageMs = Date.now() - new Date(signal.createdAt).getTime();
+          if (!Number.isNaN(ageMs) && ageMs > 40_000) return;
+        }
         setIncoming({
           callId: signal.callId,
           channelId: signal.channelId,
@@ -1097,6 +1105,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
       }
 
       if (signal.type === "leave") {
+        endedCallIdsRef.current.add(signal.callId);
         if (incomingRef.current?.callId === signal.callId) {
           setIncoming(null);
         }
@@ -1123,6 +1132,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
       }
 
       if (signal.type === "decline" && active?.callId === signal.callId) {
+        endedCallIdsRef.current.add(signal.callId);
         toast(`${signal.fromUserName} declined the call`, {
           icon: <PhoneOff className="h-4 w-4 text-rose-500" />,
         });
@@ -1498,6 +1508,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               <button
                 type="button"
                 onClick={() => {
+                  endedCallIdsRef.current.add(incoming.callId);
                   ringStopRef.current?.();
                   ringStopRef.current = null;
                   void sendSignal({

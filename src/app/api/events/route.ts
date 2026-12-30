@@ -32,6 +32,30 @@ export async function GET(request: Request) {
         sessionUser.uid,
         (userId) => {
           void localDb.touchLastSeen(userId);
+        },
+        (endedCallId) => {
+          void localDb
+            .recordCallEnd(endedCallId, false)
+            .then(async (log) => {
+              if (!log) return;
+              const updated = await localDb.updateCallEventMessage({
+                callId: endedCallId,
+                status: log.status,
+                participantCount: log.participantIds.length,
+              });
+              if (updated) {
+                eventBus.emit("forum:message-updated", {
+                  channelId: updated.message.channelId,
+                  message: {
+                    ...updated.message,
+                    encrypted: Boolean(updated.message.encrypted),
+                  },
+                  lastMessage: updated.lastMessagePreview,
+                  lastMessageTime: updated.lastMessageTime,
+                });
+              }
+            })
+            .catch(() => {});
         }
       );
 

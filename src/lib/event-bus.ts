@@ -38,7 +38,8 @@ class ConvoEventBus {
 
   registerUserConnection(
     userId: string,
-    onOfflinePersist?: (userId: string, iso: string) => void
+    onOfflinePersist?: (userId: string, iso: string) => void,
+    onCallEnded?: (callId: string) => void
   ): () => void {
     const prev = this.userConnectionCounts.get(userId) ?? 0;
     this.userConnectionCounts.set(userId, prev + 1);
@@ -54,7 +55,7 @@ class ConvoEventBus {
         const now = new Date().toISOString();
         this.lastSeenMap[userId] = now;
         onOfflinePersist?.(userId, now);
-        this.removeUserFromAllCalls(userId);
+        this.removeUserFromAllCalls(userId, onCallEnded);
       } else {
         this.userConnectionCounts.set(userId, current - 1);
       }
@@ -165,10 +166,11 @@ class ConvoEventBus {
     this.emit("call:signal", signal);
   }
 
-  private removeParticipantFromCall(callId: string, userId: string) {
+  private removeParticipantFromCall(callId: string, userId: string): boolean {
     const room = this.activeCalls.get(callId);
-    if (!room) return;
+    if (!room) return false;
     room.participants = room.participants.filter((p) => p.userId !== userId);
+    let ended = false;
     // End DM call when either person leaves, or end stream/group call when host leaves or room is empty.
     if (
       room.isDm ||
@@ -176,14 +178,22 @@ class ConvoEventBus {
       (room.mode === "stream" && room.hostId === userId)
     ) {
       this.activeCalls.delete(callId);
+      ended = true;
     }
     this.emitActiveCalls();
+    return ended;
   }
 
-  private removeUserFromAllCalls(userId: string) {
+  private removeUserFromAllCalls(
+    userId: string,
+    onCallEnded?: (callId: string) => void
+  ) {
     for (const room of Array.from(this.activeCalls.values())) {
       if (room.participants.some((p) => p.userId === userId)) {
-        this.removeParticipantFromCall(room.callId, userId);
+        const ended = this.removeParticipantFromCall(room.callId, userId);
+        if (ended) {
+          onCallEnded?.(room.callId);
+        }
         this.emit("call:signal", {
           type: "leave",
           callId: room.callId,

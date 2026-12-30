@@ -8,6 +8,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_ACTIVE_CALL_AGE_MS = 2 * 60 * 60 * 1000;
+const MAX_UNANSWERED_DM_AGE_MS = 45 * 1000; // 45s (5 rings take ~17s)
 
 export async function GET() {
   const sessionUser = await getSessionUser();
@@ -18,7 +19,8 @@ export async function GET() {
   const memoryCalls = eventBus.getActiveCalls(sessionUser.uid);
   const memoryById = new Map(memoryCalls.map((c) => [c.callId, c]));
   const logs = await localDb.listCallLogs(sessionUser.uid);
-  const cutoffMs = Date.now() - MAX_ACTIVE_CALL_AGE_MS;
+  const nowMs = Date.now();
+  const cutoffMs = nowMs - MAX_ACTIVE_CALL_AGE_MS;
 
   // Source of truth is the database so ended calls never linger as ghost
   // "Answer" / "Join" banners across separate serverless instances.
@@ -26,7 +28,22 @@ export async function GET() {
     .filter((log) => {
       if (log.status !== "active" || log.endedAt) return false;
       const startedMs = new Date(log.startedAt).getTime();
-      return Number.isNaN(startedMs) || startedMs >= cutoffMs;
+      if (!Number.isNaN(startedMs)) {
+        if (startedMs < cutoffMs) {
+          void localDb.recordCallEnd(log.callId, false).catch(() => {});
+          return false;
+        }
+        // Auto-expire unanswered 1:1 DM calls so stale "Incoming call" banners never stick.
+        if (
+          log.isDm &&
+          log.participantIds.length <= 1 &&
+          nowMs - startedMs > MAX_UNANSWERED_DM_AGE_MS
+        ) {
+          void localDb.recordCallEnd(log.callId, false).catch(() => {});
+          return false;
+        }
+      }
+      return true;
     })
     .map((log) => {
       const mem = memoryById.get(log.callId);
