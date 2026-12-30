@@ -1434,29 +1434,41 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
         }
 
         const now = audioCtx.currentTime;
-        const osc1 = audioCtx.createOscillator();
-        const osc2 = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
 
-        osc1.type = "sine";
-        osc2.type = "sine";
-        osc1.frequency.setValueAtTime(isIncomingRinging ? 440 : 425, now);
-        osc2.frequency.setValueAtTime(isIncomingRinging ? 480 : 425, now);
-
-        const volume = isIncomingRinging ? 0.14 : 0.06;
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(volume, now + 0.04);
-        gain.gain.setValueAtTime(volume, now + RING_ON_MS / 1000 - 0.06);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + RING_ON_MS / 1000);
-
-        osc1.connect(gain);
-        osc2.connect(gain);
-        gain.connect(audioCtx.destination);
-
-        osc1.start(now);
-        osc2.start(now);
-        osc1.stop(now + RING_ON_MS / 1000);
-        osc2.stop(now + RING_ON_MS / 1000);
+        if (isIncomingRinging) {
+          // Receiver: distinct bright melodic chime pattern (modern mobile ringtone)
+          const notes = [523.25, 659.25, 783.99, 659.25]; // C5 -> E5 -> G5 -> E5
+          const noteDur = 0.22;
+          notes.forEach((freq, idx) => {
+            if (!audioCtx) return;
+            const start = now + idx * (noteDur + 0.04);
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(freq, start);
+            gain.gain.setValueAtTime(0.0001, start);
+            gain.gain.exponentialRampToValueAtTime(0.18, start + 0.025);
+            gain.gain.exponentialRampToValueAtTime(0.0001, start + noteDur);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(start);
+            osc.stop(start + noteDur + 0.02);
+          });
+        } else {
+          // Caller: soft low classic ringback tone ("tuut... tuut...")
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(425, now);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(0.055, now + 0.04);
+          gain.gain.setValueAtTime(0.055, now + RING_ON_MS / 1000 - 0.06);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + RING_ON_MS / 1000);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + RING_ON_MS / 1000);
+        }
       } catch {
         // Ignore autoplay restrictions before user interaction.
       }

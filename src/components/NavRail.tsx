@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -10,7 +11,6 @@ import {
   Phone,
   Radio,
   Settings,
-  Users,
   type LucideIcon,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -23,6 +23,7 @@ import {
   useCallHistoryQuery,
   useStatusesQuery,
 } from "@/hooks/useSocial";
+import AboutAppModal from "@/components/AboutAppModal";
 import ConvoLogo from "@/components/ConvoLogo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
@@ -47,6 +48,7 @@ const NavRail = () => {
   const pathname = usePathname();
   const router = useRouter();
   const hideOnMobile = pathname === "/" && mobileChatOpen;
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   const missedCallsCount = user?.uid
     ? callLogs.filter(
@@ -92,11 +94,6 @@ const NavRail = () => {
       label: "Channels",
       icon: Radio,
       showDot: hasChannelUpdates && pathname !== "/channels",
-    },
-    {
-      href: "/people",
-      label: "People",
-      icon: Users,
     },
   ];
 
@@ -181,6 +178,7 @@ const NavRail = () => {
   };
 
   return (
+    <>
     <nav
       aria-label="Workspace navigation"
       className={cn(
@@ -189,14 +187,15 @@ const NavRail = () => {
       )}
     >
       <div className="flex w-full flex-row items-center justify-around sm:w-auto sm:flex-col sm:gap-2">
-        <Link
-          href="/"
-          onClick={() => dispatch(closeMobileChat())}
-          title="Convo"
-          className="mb-1 hidden h-10 w-10 items-center justify-center rounded-full sm:flex"
+        <button
+          type="button"
+          onClick={() => setAboutOpen(true)}
+          title="About Convo"
+          aria-label="About Convo"
+          className="mb-1 hidden h-10 w-10 items-center justify-center rounded-full transition hover:bg-wa-active active:scale-95 sm:flex"
         >
           <ConvoLogo size={32} variant="badge" />
-        </Link>
+        </button>
 
         {primaryItems.map((item) => renderItem(item, true))}
 
@@ -248,6 +247,8 @@ const NavRail = () => {
         )}
       </div>
     </nav>
+    <AboutAppModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
+    </>
   );
 };
 

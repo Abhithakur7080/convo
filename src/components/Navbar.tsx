@@ -24,6 +24,7 @@ import { usePeopleQuery, useStartDirectChatMutation } from "@/hooks/useSocial";
 import { useChatPrefs } from "@/hooks/useChatPrefs";
 import { useAppDispatch } from "@/redux/hooks";
 import { closeMobileChat, setActiveChannel } from "@/redux/chatSlice";
+import AboutAppModal from "@/components/AboutAppModal";
 import ConvoLogo from "@/components/ConvoLogo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -47,6 +48,7 @@ const Navbar = ({ onEnterSelectChats }: NavbarProps) => {
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [starredOpen, setStarredOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -123,7 +125,15 @@ const Navbar = ({ onEnterSelectChats }: NavbarProps) => {
     <>
       <div className="relative z-20 flex h-[60px] shrink-0 items-center justify-between bg-wa-sidebar px-4">
         <div className="flex min-w-0 items-center gap-2.5">
-          <ConvoLogo size={26} variant="badge" className="shrink-0 sm:hidden" />
+          <button
+            type="button"
+            onClick={() => setAboutOpen(true)}
+            title="About Convo"
+            aria-label="About Convo"
+            className="shrink-0 rounded-full transition active:scale-95 sm:hidden"
+          >
+            <ConvoLogo size={26} variant="badge" />
+          </button>
           <h1 className="truncate text-[22px] font-bold tracking-tight text-foreground">
             Chats
           </h1>
@@ -507,6 +517,7 @@ const Navbar = ({ onEnterSelectChats }: NavbarProps) => {
           </div>
         </div>
       )}
+      <AboutAppModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
     </>
   );
 };
