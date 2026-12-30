@@ -1116,10 +1116,12 @@ export const mongoStore = {
     };
     const col = db.collection<DbCallSignal>("call_signals");
     await col.insertOne({ ...record });
-    // Opportunistically clean up stale signals without requiring manual TTL index setup.
-    void col
-      .deleteMany({ expiresAt: { $lt: new Date(now).toISOString() } })
-      .catch(() => {});
+    // Opportunistically clean up stale signals (~10% of writes) to avoid extra load on ICE bursts.
+    if (Math.random() < 0.1) {
+      void col
+        .deleteMany({ expiresAt: { $lt: new Date(now).toISOString() } })
+        .catch(() => {});
+    }
     return record;
   },
 

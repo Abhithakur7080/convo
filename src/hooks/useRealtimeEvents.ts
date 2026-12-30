@@ -28,6 +28,8 @@ export const useRealtimeEvents = () => {
     let signalCursor = new Date(Date.now() - 5_000).toISOString();
     let pollInFlight = false;
     let disposed = false;
+    let callPhase: "idle" | "connecting" | "active" = "idle";
+    let pollTimer: ReturnType<typeof setTimeout> | null = null;
 
     const dispatchCallSignal = (payload: RealtimeEventMap["call:signal"]) => {
       const sigId = payload.id;
@@ -38,6 +40,14 @@ export const useRealtimeEvents = () => {
           const oldest = seenSignalIds.values().next().value;
           if (oldest) seenSignalIds.delete(oldest);
         }
+      }
+      if (
+        payload.type === "invite" ||
+        payload.type === "join" ||
+        payload.type === "leave" ||
+        payload.type === "decline"
+      ) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.activeCalls });
       }
       window.dispatchEvent(
         new CustomEvent("convo:call-signal", { detail: payload })
@@ -60,39 +70,67 @@ export const useRealtimeEvents = () => {
       }
     });
 
-    const signalPollTimer = setInterval(() => {
-      if (disposed || document.hidden || pollInFlight) return;
-      pollInFlight = true;
-      const since = encodeURIComponent(signalCursor);
-      void fetch(`/api/calls/signal?since=${since}`, {
-        credentials: "include",
-      })
-        .then((res) => (res.ok ? res.json() : null))
-        .then(
-          (
-            data: {
-              signals?: RealtimeEventMap["call:signal"][];
-              cursor?: string;
-            } | null
-          ) => {
-            if (!data || disposed) return;
-            if (data.cursor) {
-              signalCursor = data.cursor;
-            }
-            if (Array.isArray(data.signals)) {
-              for (const sig of data.signals) {
-                dispatchCallSignal(sig);
+    const getPollDelayMs = () => {
+      if (callPhase === "connecting") return 350;
+      if (callPhase === "active") return 1500;
+      return 1200;
+    };
+
+    const scheduleSignalPoll = (delayMs = getPollDelayMs()) => {
+      if (disposed) return;
+      if (pollTimer) clearTimeout(pollTimer);
+      pollTimer = setTimeout(() => {
+        if (disposed) return;
+        if (document.hidden || pollInFlight) {
+          scheduleSignalPoll();
+          return;
+        }
+        pollInFlight = true;
+        const since = encodeURIComponent(signalCursor);
+        void fetch(`/api/calls/signal?since=${since}`, {
+          credentials: "include",
+        })
+          .then((res) => (res.ok ? res.json() : null))
+          .then(
+            (
+              data: {
+                signals?: RealtimeEventMap["call:signal"][];
+                cursor?: string;
+              } | null
+            ) => {
+              if (!data || disposed) return;
+              if (data.cursor) {
+                signalCursor = data.cursor;
+              }
+              if (Array.isArray(data.signals)) {
+                for (const sig of data.signals) {
+                  dispatchCallSignal(sig);
+                }
               }
             }
-          }
-        )
-        .catch(() => {
-          // Ignore transient polling error.
-        })
-        .finally(() => {
-          pollInFlight = false;
-        });
-    }, 2000);
+          )
+          .catch(() => {
+            // Ignore transient polling error.
+          })
+          .finally(() => {
+            pollInFlight = false;
+            scheduleSignalPoll();
+          });
+      }, delayMs);
+    };
+
+    const onCallStateChange = (event: Event) => {
+      const next = (event as CustomEvent<{ phase?: "idle" | "connecting" | "active" }>).detail?.phase;
+      if (!next) return;
+      callPhase = next;
+      if (next === "connecting") {
+        // Trigger an immediate poll during call setup/handshake.
+        scheduleSignalPoll(120);
+      }
+    };
+
+    window.addEventListener("convo:call-state", onCallStateChange);
+    scheduleSignalPoll(350);
 
     source.addEventListener("connected", (event) => {
       try {
@@ -481,7 +519,8 @@ export const useRealtimeEvents = () => {
 
     return () => {
       disposed = true;
-      clearInterval(signalPollTimer);
+      if (pollTimer) clearTimeout(pollTimer);
+      window.removeEventListener("convo:call-state", onCallStateChange);
       for (const timer of typingExpiryTimers.values()) {
         clearTimeout(timer);
       }

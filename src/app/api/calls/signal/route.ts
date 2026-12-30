@@ -116,61 +116,6 @@ export async function POST(request: Request) {
       targetUserId = peerId;
     }
 
-    // Persist call history lifecycle events + in-chat call event bubble.
-    if (body.type === "invite" && !convertToGroup) {
-      await localDb.recordCallStart({
-        callId: body.callId,
-        channelId: body.channelId,
-        roomName: body.roomName || (isDm ? "Direct call" : channel?.name || "Group call"),
-        mode: body.mode ?? "audio",
-        isDm,
-        callerId: sessionUser.uid,
-        callerName: sessionUser.displayName,
-        callerPhoto: sessionUser.photoURL,
-        allowedUserIds,
-      });
-
-      const created = await localDb.createCallEventMessage({
-        channelId: body.channelId,
-        callerId: sessionUser.uid,
-        callerName: sessionUser.displayName,
-        callerPhoto: sessionUser.photoURL,
-        callId: body.callId,
-        mode: body.mode ?? "audio",
-        isDm,
-      });
-      if (created) {
-        eventBus.emit("forum:message", {
-          channelId: body.channelId,
-          message: toChatMessage(created.message),
-          lastMessage: created.lastMessagePreview,
-          lastSenderId: sessionUser.uid,
-          lastSenderName: sessionUser.displayName,
-          lastMessageTime: created.message.time,
-          messageCount: created.channel.messageCount,
-        });
-      }
-    } else if (body.type === "join") {
-      await localDb.recordCallJoin(body.callId, sessionUser.uid);
-    } else if (body.type === "decline") {
-      const log = await localDb.recordCallEnd(body.callId, true);
-      if (log) {
-        const updated = await localDb.updateCallEventMessage({
-          callId: body.callId,
-          status: "declined",
-          participantCount: log.participantIds.length,
-        });
-        if (updated) {
-          eventBus.emit("forum:message-updated", {
-            channelId: updated.message.channelId,
-            message: toChatMessage(updated.message),
-            lastMessage: updated.lastMessagePreview,
-            lastMessageTime: updated.lastMessageTime,
-          });
-        }
-      }
-    }
-
     const signalPayload = {
       id: `sig-${crypto.randomUUID()}`,
       createdAt: new Date().toISOString(),
@@ -197,8 +142,79 @@ export async function POST(request: Request) {
       convertToGroup,
     };
 
-    await localDb.pushCallSignal(signalPayload, allowedUserIds);
+    // Persist signal immediately so peers receive WebRTC handshake messages with minimal delay.
+    const persistSignalPromise = localDb.pushCallSignal(
+      signalPayload,
+      allowedUserIds
+    );
     eventBus.handleCallSignal(signalPayload, allowedUserIds);
+
+    // Persist call history lifecycle events + in-chat call event bubble in parallel.
+    if (body.type === "invite" && !convertToGroup) {
+      const [, created] = await Promise.all([
+        localDb.recordCallStart({
+          callId: body.callId,
+          channelId: body.channelId,
+          roomName:
+            body.roomName ||
+            (isDm ? "Direct call" : channel?.name || "Group call"),
+          mode: body.mode ?? "audio",
+          isDm,
+          callerId: sessionUser.uid,
+          callerName: sessionUser.displayName,
+          callerPhoto: sessionUser.photoURL,
+          allowedUserIds,
+        }),
+        localDb.createCallEventMessage({
+          channelId: body.channelId,
+          callerId: sessionUser.uid,
+          callerName: sessionUser.displayName,
+          callerPhoto: sessionUser.photoURL,
+          callId: body.callId,
+          mode: body.mode ?? "audio",
+          isDm,
+        }),
+        persistSignalPromise,
+      ]);
+      if (created) {
+        eventBus.emit("forum:message", {
+          channelId: body.channelId,
+          message: toChatMessage(created.message),
+          lastMessage: created.lastMessagePreview,
+          lastSenderId: sessionUser.uid,
+          lastSenderName: sessionUser.displayName,
+          lastMessageTime: created.message.time,
+          messageCount: created.channel.messageCount,
+        });
+      }
+    } else if (body.type === "join") {
+      await Promise.all([
+        persistSignalPromise,
+        localDb.recordCallJoin(body.callId, sessionUser.uid),
+      ]);
+    } else if (body.type === "decline") {
+      const [, log] = await Promise.all([
+        persistSignalPromise,
+        localDb.recordCallEnd(body.callId, true),
+      ]);
+      if (log) {
+        const updated = await localDb.updateCallEventMessage({
+          callId: body.callId,
+          status: "declined",
+          participantCount: log.participantIds.length,
+        });
+        if (updated) {
+          eventBus.emit("forum:message-updated", {
+            channelId: updated.message.channelId,
+            message: toChatMessage(updated.message),
+            lastMessage: updated.lastMessagePreview,
+            lastMessageTime: updated.lastMessageTime,
+          });
+        }
+      }
+    } else {
+      await persistSignalPromise;
+    }
 
     if (body.type === "join") {
       const activeRoom = eventBus

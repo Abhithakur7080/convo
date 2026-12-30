@@ -56,7 +56,13 @@ function buildRtcConfig(): RTCConfiguration {
       // Fallback to default STUN server below.
     }
   }
-  return { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+  return {
+    iceServers: [
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:stun1.l.google.com:19302" },
+    ],
+    iceCandidatePoolSize: 4,
+  };
 }
 
 const RTC_CONFIG: RTCConfiguration = buildRtcConfig();
@@ -292,8 +298,8 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   const { data: activeCalls = EMPTY_CALLS } = useQuery<ActiveCallRoom[]>({
     queryKey: queryKeys.activeCalls,
     enabled: Boolean(user?.uid),
-    staleTime: 4000,
-    refetchInterval: 4000,
+    staleTime: 2500,
+    refetchInterval: 2500,
     refetchIntervalInBackground: false,
     initialData: EMPTY_CALLS,
     queryFn: async () => {
@@ -1034,6 +1040,19 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
 
   const peerList = Object.values(remotePeers);
   const totalCount = peerList.length + 1;
+
+  // Notify realtime poller to switch between fast handshake polling (350ms) and idle/active polling.
+  useEffect(() => {
+    const phase =
+      (incoming && !currentCall) || (currentCall && peerList.length === 0)
+        ? "connecting"
+        : currentCall
+          ? "active"
+          : "idle";
+    window.dispatchEvent(
+      new CustomEvent("convo:call-state", { detail: { phase } })
+    );
+  }, [incoming, currentCall, peerList.length]);
 
   // Also clear stale incoming invite if the call is no longer active in DB polling.
   useEffect(() => {
