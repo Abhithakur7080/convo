@@ -19,11 +19,13 @@ import {
   Mic,
   MicOff,
   Minimize2,
+  Minus,
   MoreVertical,
   PenTool,
   Phone,
   PhoneOff,
   Radio,
+  RotateCcw,
   RotateCw,
   ScreenShare,
   ScreenShareOff,
@@ -604,6 +606,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
         }
         await orientation.lock?.("landscape");
       } else {
+        await orientation.lock?.("portrait").catch(() => {});
         orientation.unlock?.();
         if (document.fullscreenElement) {
           await document.exitFullscreen?.().catch(() => {});
@@ -1116,6 +1119,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
         if (signal.whiteboardScene) {
           setWhiteboardRemoteScene(signal.whiteboardScene);
           setWhiteboardOpen(true);
+          setDesktopFullscreen(true);
         }
         if (signal.chatText && signal.chatId) {
           const now = new Date().toLocaleTimeString(undefined, {
@@ -1533,15 +1537,15 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
           )}
         >
           {/* Top Bar */}
-          <header className="flex min-h-16 shrink-0 items-center justify-between border-b border-white/10 px-4 pt-[env(safe-area-inset-top)] landscape:min-h-11 landscape:py-1 sm:px-5">
-            <div className="flex items-center gap-3">
+          <header className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3 pt-[env(safe-area-inset-top)] landscape:min-h-11 landscape:py-1 sm:min-h-16 sm:px-5">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
               {currentCall.mode === "stream" ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide">
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide sm:px-2.5 sm:py-1 sm:text-[11px]">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
                   LIVE
                 </span>
               ) : (
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-wa-green/20 text-wa-green">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-wa-green/20 text-wa-green sm:h-9 sm:w-9">
                   {currentCall.mode === "video" ? (
                     <Video className="h-4 w-4" />
                   ) : (
@@ -1549,16 +1553,16 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
                   )}
                 </span>
               )}
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-base font-semibold leading-tight">
+              <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 items-center gap-2">
+                  <h2 className="truncate text-sm font-semibold leading-tight sm:text-base">
                     {currentCall.roomName}
                   </h2>
-                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-white/80">
+                  <span className="hidden shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-white/80 sm:inline-flex">
                     {currentCall.isDm ? "Direct" : "Group"}
                   </span>
                 </div>
-                <p className="text-xs text-white/65">
+                <p className="truncate text-[11px] text-white/65 sm:text-xs">
                   {formatDuration(elapsedSec)} &bull;{" "}
                   {currentCall.isDm ? (
                     <span>
@@ -1575,24 +1579,28 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => void toggleLandscapeRotate()}
                 title={
-                  rotatedLandscape ? "Exit landscape view" : "Rotate to landscape"
+                  rotatedLandscape ? "Return to portrait" : "Rotate to landscape"
                 }
                 aria-label={
-                  rotatedLandscape ? "Exit landscape view" : "Rotate to landscape"
+                  rotatedLandscape ? "Return to portrait" : "Rotate to landscape"
                 }
                 className={cn(
-                  "flex h-9 w-9 items-center justify-center rounded-full transition sm:hidden",
+                  "flex h-9 w-9 items-center justify-center rounded-full transition",
                   rotatedLandscape
-                    ? "bg-wa-green text-white"
-                    : "bg-white/10 hover:bg-white/20"
+                    ? "bg-wa-green text-white hover:bg-wa-teal"
+                    : "bg-white/10 hover:bg-white/20 sm:hidden"
                 )}
               >
-                <RotateCw className="h-4 w-4" />
+                {rotatedLandscape ? (
+                  <RotateCcw className="h-4 w-4" />
+                ) : (
+                  <RotateCw className="h-4 w-4" />
+                )}
               </button>
               {peerList.length > 0 && (
                 <button
@@ -1639,7 +1647,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
                 aria-label="Minimize call"
                 className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 hover:bg-white/20"
               >
-                <Minimize2 className="h-4 w-4" />
+                <Minus className="h-4 w-4" />
               </button>
             </div>
           </header>
@@ -1668,7 +1676,10 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
                 remoteClearTick={whiteboardClearTick}
                 onSceneChange={handleWhiteboardSceneChange}
                 onClear={handleWhiteboardClear}
-                onClose={() => setWhiteboardOpen(false)}
+                onClose={() => {
+                  setWhiteboardOpen(false);
+                  setDesktopFullscreen(false);
+                }}
               />
             ) : null}
 
@@ -2266,7 +2277,13 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
 
             <button
               type="button"
-              onClick={() => setWhiteboardOpen((v) => !v)}
+              onClick={() => {
+                setWhiteboardOpen((prev) => {
+                  const next = !prev;
+                  setDesktopFullscreen(next);
+                  return next;
+                });
+              }}
               title={whiteboardOpen ? "Close whiteboard" : "Open whiteboard"}
               aria-label={whiteboardOpen ? "Close whiteboard" : "Open whiteboard"}
               className={cn(
