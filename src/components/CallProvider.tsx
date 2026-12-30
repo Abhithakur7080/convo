@@ -341,7 +341,6 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   const callPanelRef = useRef<"none" | "people" | "effects" | "chat" | "reactions">("none");
   useEffect(() => {
     callPanelRef.current = callPanel;
-    if (callPanel === "chat") setUnreadCallChat(0);
   }, [callPanel]);
 
   const pcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
@@ -1114,15 +1113,6 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
     );
   }, [incoming, currentCall, peerList.length]);
 
-  // Also clear stale incoming invite if the call is no longer active in DB polling.
-  useEffect(() => {
-    if (!incoming) return;
-    const stillActive = activeCalls.some((c) => c.callId === incoming.callId);
-    if (activeCalls.length > 0 && !stillActive) {
-      setIncoming(null);
-    }
-  }, [activeCalls, incoming]);
-
   // Play up to 5 phone rings (Web Audio API) for incoming calls and outgoing 1:1 DM calls.
   useEffect(() => {
     const isIncomingRinging = Boolean(incoming && !currentCall);
@@ -1839,7 +1829,11 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
             <button
               type="button"
               onClick={() =>
-                setCallPanel((p) => (p === "chat" ? "none" : "chat"))
+                setCallPanel((p) => {
+                  const next = p === "chat" ? "none" : "chat";
+                  if (next === "chat") setUnreadCallChat(0);
+                  return next;
+                })
               }
               title="In-call messages"
               aria-label="In-call messages"
