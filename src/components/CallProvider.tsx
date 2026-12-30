@@ -282,38 +282,73 @@ const VideoTile = ({
       )}
 
       {!hasVideo && (
-        <div className="flex flex-col items-center gap-3">
-          <Avatar className="h-20 w-20 border-2 border-wa-green/40 shadow-md">
+        <div
+          className={cn(
+            "flex max-w-full flex-col items-center px-2",
+            compact ? "gap-1" : "gap-3"
+          )}
+        >
+          <Avatar
+            className={cn(
+              "border-2 border-wa-green/40 shadow-md",
+              compact ? "h-11 w-11" : "h-20 w-20"
+            )}
+          >
             <AvatarImage src={photo || "/user.png"} alt={name} />
-            <AvatarFallback className="bg-wa-green/20 text-xl font-semibold text-white">
+            <AvatarFallback
+              className={cn(
+                "bg-wa-green/20 font-semibold text-white",
+                compact ? "text-sm" : "text-xl"
+              )}
+            >
               {name.slice(0, 2).toUpperCase()}
             </AvatarFallback>
           </Avatar>
-          <span className="text-sm font-medium text-white/90">{name}</span>
+          {!compact && (
+            <span className="max-w-full truncate text-sm font-medium text-white/90">
+              {name}
+            </span>
+          )}
         </div>
       )}
 
       {/* Bottom label */}
-      <div className="absolute bottom-3 left-3 flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-xs font-medium text-white backdrop-blur">
-        <span>
-          {name}
-          {isSelf ? " (You)" : ""}
+      <div
+        className={cn(
+          "absolute flex max-w-[calc(100%-1.5rem)] items-center gap-1.5 rounded-full bg-black/55 font-medium text-white backdrop-blur",
+          compact
+            ? "bottom-1.5 left-1.5 max-w-[calc(100%-0.75rem)] px-2 py-0.5 text-[10px]"
+            : "bottom-3 left-3 px-2.5 py-1 text-xs"
+        )}
+      >
+        <span className="min-w-0 truncate">
+          {compact ? (isSelf ? "You" : name.split(" ")[0] || name) : `${name}${isSelf ? " (You)" : ""}`}
         </span>
-        {isHost && (
-          <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-bold uppercase">
+        {isHost && !compact && (
+          <span className="shrink-0 rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-bold uppercase">
             Host
           </span>
         )}
         {screenSharing && (
-          <ScreenShare className="h-3 w-3 text-wa-green" />
+          <ScreenShare className={cn("shrink-0 text-wa-green", compact ? "h-2.5 w-2.5" : "h-3 w-3")} />
         )}
       </div>
 
       {/* Top right status icons */}
-      <div className="absolute right-3 top-3 flex items-center gap-1.5">
+      <div
+        className={cn(
+          "absolute flex items-center gap-1.5",
+          compact ? "right-1.5 top-1.5" : "right-3 top-3"
+        )}
+      >
         {muted && (
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-rose-600/90 text-white">
-            <MicOff className="h-3.5 w-3.5" />
+          <span
+            className={cn(
+              "flex items-center justify-center rounded-full bg-rose-600/90 text-white",
+              compact ? "h-5 w-5" : "h-7 w-7"
+            )}
+          >
+            <MicOff className={compact ? "h-2.5 w-2.5" : "h-3.5 w-3.5"} />
           </span>
         )}
       </div>
@@ -366,6 +401,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
     FloatingReaction[]
   >([]);
   const [minimized, setMinimized] = useState(false);
+  const [desktopFullscreen, setDesktopFullscreen] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [layoutMode, setLayoutMode] = useState<"spotlight" | "grid">("spotlight");
   const [pinnedUserId, setPinnedUserId] = useState<string | null>(null);
@@ -525,6 +561,8 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   const endCallLocally = useCallback(() => {
     stopAllMedia();
     setCurrentCall(null);
+    setIncoming(null);
+    setMinimized(false);
     setHandRaised(false);
     setCallPanel("none");
     setCallMessages([]);
@@ -533,6 +571,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
     setFloatingReactions([]);
     setPinnedUserId(null);
     setLayoutMode("spotlight");
+    setDesktopFullscreen(false);
   }, [stopAllMedia]);
 
   const spawnFloatingReaction = useCallback(
@@ -963,7 +1002,9 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
         if (active?.callId === signal.callId) {
           if (active.isDm) {
             endCallLocally();
-            toast("Call ended");
+            toast("Call ended", {
+              icon: <PhoneOff className="h-4 w-4 text-rose-500" />,
+            });
             return;
           }
           const pc = pcsRef.current.get(signal.fromUserId);
@@ -981,7 +1022,9 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
       }
 
       if (signal.type === "decline" && active?.callId === signal.callId) {
-        toast(`${signal.fromUserName} declined the call`);
+        toast(`${signal.fromUserName} declined the call`, {
+          icon: <PhoneOff className="h-4 w-4 text-rose-500" />,
+        });
         if (active.isDm) {
           endCallLocally();
         }
@@ -1213,7 +1256,9 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
         if (isIncomingRinging) {
           setIncoming(null);
         } else if (isOutgoingDmRinging) {
-          toast("No answer");
+          toast("No answer", {
+            icon: <PhoneOff className="h-4 w-4 text-rose-500" />,
+          });
           leaveCall();
         }
         return;
@@ -1245,34 +1290,43 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
     >
       {children}
 
-      {/* Incoming Call / Live Stream Ringing Banner */}
+      {/* Incoming Call / Live Stream Ringing Screen (full-screen WhatsApp style on mobile, floating card on desktop) */}
       {incoming && !currentCall && (
         <div
           role="alertdialog"
           aria-modal="true"
-          className="fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-50 animate-slide-up rounded-3xl border border-white/15 bg-[#111b21]/95 p-4 text-white shadow-2xl backdrop-blur-md sm:inset-auto sm:bottom-5 sm:right-5 sm:w-[330px] sm:animate-scale-up-center sm:rounded-2xl sm:border-wa-divider sm:bg-[#111b21]"
+          className="fixed inset-0 z-50 flex flex-col justify-between bg-gradient-to-b from-[#0f292e] via-[#0b141a] to-[#0b141a] px-6 pb-[calc(2.75rem+env(safe-area-inset-bottom))] pt-[calc(2.5rem+env(safe-area-inset-top))] text-white sm:inset-auto sm:bottom-5 sm:right-5 sm:block sm:w-[330px] sm:animate-scale-up-center sm:rounded-2xl sm:border sm:border-wa-divider sm:bg-[#111b21] sm:bg-none sm:p-4 sm:shadow-2xl"
         >
-          <div className="flex items-center gap-3">
+          {/* Mobile top header */}
+          <div className="flex flex-col items-center gap-1 text-center sm:hidden">
+            <span className="text-[11px] font-medium tracking-wide text-white/60">
+              End-to-end encrypted
+            </span>
+          </div>
+
+          {/* Caller profile & status */}
+          <div className="flex flex-col items-center gap-5 text-center sm:flex-row sm:items-center sm:gap-3 sm:text-left">
             <div className="relative">
-              <span className="absolute inset-0 animate-ping rounded-full bg-wa-green/40" />
-              <Avatar className="relative h-12 w-12 border-2 border-wa-green">
+              <span className="absolute -inset-2 animate-ping rounded-full bg-wa-green/30 sm:inset-0 sm:bg-wa-green/40" />
+              <span className="absolute -inset-4 hidden animate-pulse rounded-full bg-wa-green/10 sm:hidden" />
+              <Avatar className="relative h-28 w-28 border-4 border-wa-green/60 shadow-2xl sm:h-12 sm:w-12 sm:border-2 sm:border-wa-green sm:shadow-none">
                 <AvatarImage
                   src={incoming.fromUserPhoto || "/user.png"}
                   alt={incoming.fromUserName}
                 />
-                <AvatarFallback>
+                <AvatarFallback className="bg-wa-green/20 text-3xl font-semibold text-white sm:text-sm">
                   {incoming.fromUserName.slice(0, 2).toUpperCase()}
                 </AvatarFallback>
               </Avatar>
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold">
+            <div className="min-w-0 sm:flex-1">
+              <p className="truncate text-2xl font-semibold tracking-tight sm:text-sm sm:tracking-normal">
                 {incoming.fromUserName}
               </p>
-              <p className="flex items-center gap-1.5 text-xs text-white/75">
+              <p className="mt-1.5 flex items-center justify-center gap-1.5 text-sm text-white/75 sm:mt-0 sm:justify-start sm:text-xs">
                 {incoming.mode === "stream" ? (
                   <>
-                    <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
+                    <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white sm:text-[9px]">
                       LIVE
                     </span>
                     <span className="truncate">
@@ -1284,13 +1338,13 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
                 ) : incoming.mode === "video" ? (
                   <span>
                     {incoming.isDm
-                      ? "Incoming direct video call"
+                      ? "Incoming video call..."
                       : `Group video call in ${incoming.roomName}`}
                   </span>
                 ) : (
                   <span>
                     {incoming.isDm
-                      ? "Incoming direct audio call"
+                      ? "Incoming voice call..."
                       : `Group voice call in ${incoming.roomName}`}
                   </span>
                 )}
@@ -1298,51 +1352,65 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
             </div>
           </div>
 
-          <div className="mt-4 flex gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                void sendSignal({
-                  type: "decline",
-                  callId: incoming.callId,
-                  channelId: incoming.channelId,
-                });
-                setIncoming(null);
-              }}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-rose-600 py-2 text-xs font-semibold text-white transition hover:bg-rose-700"
-            >
-              <PhoneOff className="h-4 w-4" />
-              <span>Decline</span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                void joinCall({
-                  callId: incoming.callId,
-                  channelId: incoming.channelId,
-                  roomName: incoming.roomName,
-                  mode: incoming.mode,
-                  hostId: incoming.fromUserId,
-                  hostName: incoming.fromUserName,
-                  hostPhoto: incoming.fromUserPhoto,
-                  isDm: incoming.isDm,
-                  startedAt: new Date().toISOString(),
-                  participants: [],
-                })
-              }
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-wa-green py-2 text-xs font-semibold text-white transition hover:bg-wa-teal"
-            >
-              {incoming.mode === "stream" ? (
-                <Radio className="h-4 w-4" />
-              ) : incoming.mode === "video" ? (
-                <Video className="h-4 w-4" />
-              ) : (
-                <Phone className="h-4 w-4" />
-              )}
-              <span>
-                {incoming.mode === "stream" ? "Watch live" : "Accept"}
+          {/* Action buttons: large WhatsApp circles on mobile, compact pills on desktop */}
+          <div className="flex items-center justify-around gap-6 sm:mt-4 sm:justify-stretch sm:gap-2">
+            <div className="flex flex-col items-center gap-2 sm:flex-1 sm:flex-row sm:gap-0">
+              <button
+                type="button"
+                onClick={() => {
+                  void sendSignal({
+                    type: "decline",
+                    callId: incoming.callId,
+                    channelId: incoming.channelId,
+                  });
+                  setIncoming(null);
+                }}
+                aria-label="Decline call"
+                className="flex h-16 w-16 items-center justify-center rounded-full bg-rose-600 text-white shadow-xl transition hover:bg-rose-700 active:scale-95 sm:h-auto sm:w-full sm:gap-1.5 sm:py-2 sm:text-xs sm:font-semibold sm:shadow-none"
+              >
+                <PhoneOff className="h-7 w-7 sm:h-4 sm:w-4" />
+                <span className="hidden sm:inline">Decline</span>
+              </button>
+              <span className="text-xs font-medium text-white/80 sm:hidden">
+                Decline
               </span>
-            </button>
+            </div>
+
+            <div className="flex flex-col items-center gap-2 sm:flex-1 sm:flex-row sm:gap-0">
+              <button
+                type="button"
+                onClick={() =>
+                  void joinCall({
+                    callId: incoming.callId,
+                    channelId: incoming.channelId,
+                    roomName: incoming.roomName,
+                    mode: incoming.mode,
+                    hostId: incoming.fromUserId,
+                    hostName: incoming.fromUserName,
+                    hostPhoto: incoming.fromUserPhoto,
+                    isDm: incoming.isDm,
+                    startedAt: new Date().toISOString(),
+                    participants: [],
+                  })
+                }
+                aria-label={incoming.mode === "stream" ? "Watch live" : "Accept call"}
+                className="flex h-16 w-16 animate-pulse items-center justify-center rounded-full bg-wa-green text-white shadow-xl transition hover:bg-wa-teal active:scale-95 sm:h-auto sm:w-full sm:animate-none sm:gap-1.5 sm:py-2 sm:text-xs sm:font-semibold sm:shadow-none"
+              >
+                {incoming.mode === "stream" ? (
+                  <Radio className="h-7 w-7 sm:h-4 sm:w-4" />
+                ) : incoming.mode === "video" ? (
+                  <Video className="h-7 w-7 sm:h-4 sm:w-4" />
+                ) : (
+                  <Phone className="h-7 w-7 sm:h-4 sm:w-4" />
+                )}
+                <span className="hidden sm:inline">
+                  {incoming.mode === "stream" ? "Watch live" : "Accept"}
+                </span>
+              </button>
+              <span className="text-xs font-medium text-white/80 sm:hidden">
+                {incoming.mode === "stream" ? "Watch" : "Accept"}
+              </span>
+            </div>
           </div>
         </div>
       )}
@@ -1380,12 +1448,16 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
         </div>
       )}
 
-      {/* Full-Screen Call / Live Stream Overlay */}
+      {/* Full-Screen Call / Live Stream Overlay (full-screen on mobile; floating window alongside chats on desktop with fullscreen toggle) */}
       {currentCall && !minimized && (
         <div
           role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex flex-col bg-[#0b141a] text-white"
+          aria-modal={desktopFullscreen ? "true" : undefined}
+          className={cn(
+            "fixed inset-0 z-50 flex flex-col bg-[#0b141a] text-white transition-all duration-200",
+            !desktopFullscreen &&
+              "sm:inset-auto sm:bottom-4 sm:right-4 sm:h-[500px] sm:w-[700px] sm:max-h-[calc(100dvh-2rem)] sm:max-w-[calc(100vw-2rem)] sm:overflow-hidden sm:rounded-2xl sm:border sm:border-white/15 sm:shadow-2xl"
+          )}
         >
           {/* Top Bar */}
           <header className="flex min-h-16 shrink-0 items-center justify-between border-b border-white/10 px-4 pt-[env(safe-area-inset-top)] sm:px-5">
@@ -1458,7 +1530,21 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               )}
               <button
                 type="button"
+                onClick={() => setDesktopFullscreen((v) => !v)}
+                title={desktopFullscreen ? "Pop into floating window" : "Expand full screen"}
+                aria-label={desktopFullscreen ? "Pop into floating window" : "Expand full screen"}
+                className="hidden h-9 w-9 items-center justify-center rounded-full bg-white/10 hover:bg-white/20 sm:flex"
+              >
+                {desktopFullscreen ? (
+                  <Minimize2 className="h-4 w-4" />
+                ) : (
+                  <Maximize2 className="h-4 w-4" />
+                )}
+              </button>
+              <button
+                type="button"
                 onClick={() => setMinimized(true)}
+                title="Minimize call"
                 aria-label="Minimize call"
                 className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 hover:bg-white/20"
               >
@@ -1882,30 +1968,32 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
                     <Smile className="h-5 w-5 text-amber-300" />
                     <span className="truncate">Reactions</span>
                   </button>
-                  {currentCall.role !== "viewer" && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void toggleScreenShare();
-                        setCallPanel("none");
-                      }}
-                      className={cn(
-                        "flex flex-col items-center gap-1.5 rounded-2xl px-2 py-3 transition",
-                        screenSharing
-                          ? "bg-wa-green text-white"
-                          : "bg-white/8 text-white/90 hover:bg-white/15"
-                      )}
-                    >
-                      {screenSharing ? (
-                        <ScreenShareOff className="h-5 w-5" />
-                      ) : (
-                        <ScreenShare className="h-5 w-5 text-sky-300" />
-                      )}
-                      <span className="truncate">
-                        {screenSharing ? "Stop share" : "Share"}
-                      </span>
-                    </button>
-                  )}
+                  {currentCall.role !== "viewer" &&
+                    typeof navigator !== "undefined" &&
+                    Boolean(navigator.mediaDevices?.getDisplayMedia) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void toggleScreenShare();
+                          setCallPanel("none");
+                        }}
+                        className={cn(
+                          "flex flex-col items-center gap-1.5 rounded-2xl px-2 py-3 transition",
+                          screenSharing
+                            ? "bg-wa-green text-white"
+                            : "bg-white/8 text-white/90 hover:bg-white/15"
+                        )}
+                      >
+                        {screenSharing ? (
+                          <ScreenShareOff className="h-5 w-5" />
+                        ) : (
+                          <ScreenShare className="h-5 w-5 text-sky-300" />
+                        )}
+                        <span className="truncate">
+                          {screenSharing ? "Stop share" : "Share"}
+                        </span>
+                      </button>
+                    )}
                   <button
                     type="button"
                     onClick={() => setCallPanel("effects")}
@@ -1998,26 +2086,29 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
                   )}
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => void toggleScreenShare()}
-                  title={screenSharing ? "Stop sharing" : "Share screen"}
-                  aria-label={
-                    screenSharing ? "Stop sharing screen" : "Share screen"
-                  }
-                  className={cn(
-                    "hidden h-12 w-12 shrink-0 items-center justify-center rounded-full transition sm:flex",
-                    screenSharing
-                      ? "bg-wa-green text-white hover:bg-wa-teal"
-                      : "bg-white/15 text-white hover:bg-white/25"
+                {typeof navigator !== "undefined" &&
+                  Boolean(navigator.mediaDevices?.getDisplayMedia) && (
+                    <button
+                      type="button"
+                      onClick={() => void toggleScreenShare()}
+                      title={screenSharing ? "Stop sharing" : "Share screen"}
+                      aria-label={
+                        screenSharing ? "Stop sharing screen" : "Share screen"
+                      }
+                      className={cn(
+                        "hidden h-12 w-12 shrink-0 items-center justify-center rounded-full transition sm:flex",
+                        screenSharing
+                          ? "bg-wa-green text-white hover:bg-wa-teal"
+                          : "bg-white/15 text-white hover:bg-white/25"
+                      )}
+                    >
+                      {screenSharing ? (
+                        <ScreenShareOff className="h-5 w-5" />
+                      ) : (
+                        <ScreenShare className="h-5 w-5" />
+                      )}
+                    </button>
                   )}
-                >
-                  {screenSharing ? (
-                    <ScreenShareOff className="h-5 w-5" />
-                  ) : (
-                    <ScreenShare className="h-5 w-5" />
-                  )}
-                </button>
               </>
             )}
 
