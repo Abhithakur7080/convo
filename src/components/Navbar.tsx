@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   CheckCheck,
   CheckSquare,
@@ -226,6 +227,26 @@ const Navbar = ({ onEnterSelectChats }: NavbarProps) => {
           >
             <MessageSquarePlus className="h-[19px] w-[19px]" />
           </button>
+
+          {/* Mobile: tap avatar to open Profile & Settings */}
+          {user && (
+            <Link
+              href="/settings"
+              title="Profile & Settings"
+              aria-label="Profile & Settings"
+              className="sm:hidden"
+            >
+              <Avatar className="h-9 w-9 border border-wa-divider bg-wa-green/15 transition active:scale-95">
+                <AvatarImage
+                  src={user.photoURL || "/user.png"}
+                  alt={user.displayName}
+                />
+                <AvatarFallback className="bg-wa-green/15 text-xs font-semibold text-wa-teal">
+                  {(user.displayName ?? "U").slice(0, 2).toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+            </Link>
+          )}
         </div>
       </div>
 

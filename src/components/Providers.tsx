@@ -6,6 +6,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider } from "react-redux";
 import { Toaster } from "react-hot-toast";
 import { store } from "@/redux/store";
+import { useAppSelector } from "@/redux/hooks";
+import { chatSelector } from "@/redux/chatSlice";
 import { AuthContextProvider } from "@/config/AuthContext";
 import { useRealtimeEvents } from "@/hooks/useRealtimeEvents";
 import { ThemeProvider } from "@/components/ThemeProvider";
@@ -23,8 +25,10 @@ const RealtimeEventsBridge = () => {
 
 const AppFrame = ({ children }: { children: ReactNode }) => {
   const pathname = usePathname();
+  const { mobileChatOpen } = useAppSelector(chatSelector);
   const isAuthPage = AUTH_ROUTES.has(pathname);
   const isFullPage = FULL_PAGE_ROUTES.has(pathname);
+  const isChatsRoute = pathname === "/";
 
   if (isFullPage) {
     return (
@@ -73,9 +77,17 @@ const AppFrame = ({ children }: { children: ReactNode }) => {
   }
 
   return (
-    <div className="flex h-dvh w-screen flex-col-reverse overflow-hidden bg-wa-sidebar sm:flex-row">
-      <NavRail />
-      <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+    <div className="flex h-dvh w-full max-w-full flex-col-reverse overflow-hidden bg-wa-sidebar pt-[env(safe-area-inset-top)] sm:flex-row sm:pt-0">
+      <div className={isChatsRoute && mobileChatOpen ? "hidden sm:block" : "contents"}>
+        <NavRail />
+      </div>
+      <main
+        className={
+          isChatsRoute
+            ? "min-h-0 min-w-0 flex-1 overflow-hidden"
+            : "min-h-0 min-w-0 flex-1 overflow-y-auto"
+        }
+      >
         {children}
       </main>
     </div>

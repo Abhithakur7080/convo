@@ -178,7 +178,7 @@ const Input2 = ({
   const canSend = Boolean((text.trim() || image) && keyInfo);
 
   return (
-    <div className="relative shrink-0 bg-wa-panel px-2.5 py-2 sm:px-4">
+    <div className="relative shrink-0 bg-wa-panel px-2.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 sm:px-4 sm:py-2">
       {emojiOpen && (
         <div className="absolute bottom-[68px] left-3 z-20 grid animate-menu-in origin-bottom-left grid-cols-6 gap-1 rounded-xl border border-wa-divider bg-popover p-2 shadow-xl">
           {QUICK_EMOJIS.map((emoji) => (

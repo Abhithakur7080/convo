@@ -415,6 +415,21 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   >({});
   const [minimized, setMinimized] = useState(false);
   const [desktopFullscreen, setDesktopFullscreen] = useState(false);
+  const [floatRect, setFloatRect] = useState<{
+    x: number | null;
+    y: number | null;
+    w: number;
+    h: number;
+  }>({ x: null, y: null, w: 700, h: 500 });
+  const dragStateRef = useRef<{
+    mode: "move" | "resize";
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+    origW: number;
+    origH: number;
+  } | null>(null);
   const [rotatedLandscape, setRotatedLandscape] = useState(false);
   const [peerAnswered, setPeerAnswered] = useState(false);
   const [chromeVisible, setChromeVisible] = useState(true);
@@ -596,6 +611,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
     setPinnedUserId(null);
     setLayoutMode("spotlight");
     setDesktopFullscreen(false);
+    setFloatRect({ x: null, y: null, w: 700, h: 500 });
     setWhiteboardOpen(false);
     setWhiteboardRemoteScene(null);
     setWhiteboardClearTick(0);
@@ -607,6 +623,62 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
       // Ignore unsupported orientation API.
     }
   }, [stopAllMedia]);
+
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const drag = dragStateRef.current;
+      if (!drag) return;
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+
+      if (drag.mode === "move") {
+        const nextX = Math.max(0, Math.min(vw - drag.origW, drag.origX + dx));
+        const nextY = Math.max(0, Math.min(vh - drag.origH, drag.origY + dy));
+        setFloatRect((prev) => ({ ...prev, x: nextX, y: nextY }));
+      } else {
+        // Resizing from top-left handle keeps bottom-right anchored naturally.
+        const maxW = Math.min(vw - 16, 1280);
+        const maxH = Math.min(vh - 16, 900);
+        const nextW = Math.max(380, Math.min(maxW, drag.origW - dx));
+        const nextH = Math.max(280, Math.min(maxH, drag.origH - dy));
+        const nextX = Math.max(8, drag.origX + (drag.origW - nextW));
+        const nextY = Math.max(8, drag.origY + (drag.origH - nextH));
+        setFloatRect({ x: nextX, y: nextY, w: nextW, h: nextH });
+      }
+    };
+    const onPointerUp = () => {
+      dragStateRef.current = null;
+    };
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+  }, []);
+
+  const beginFloatDrag = (
+    mode: "move" | "resize",
+    e: React.PointerEvent<HTMLElement>
+  ) => {
+    if (desktopFullscreen || rotatedLandscape || window.innerWidth < 640) return;
+    if (mode === "move" && (e.target as HTMLElement).closest("button")) return;
+    const origW = floatRect.w;
+    const origH = floatRect.h;
+    const origX = floatRect.x ?? Math.max(16, window.innerWidth - origW - 16);
+    const origY = floatRect.y ?? Math.max(16, window.innerHeight - origH - 16);
+    dragStateRef.current = {
+      mode,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX,
+      origY,
+      origW,
+      origH,
+    };
+  };
 
   const toggleLandscapeRotate = useCallback(async () => {
     const next = !rotatedLandscape;
@@ -1606,16 +1678,40 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
         <div
           role="dialog"
           aria-modal={desktopFullscreen ? "true" : undefined}
+          style={
+            !desktopFullscreen && !rotatedLandscape
+              ? ({
+                  "--call-w": `${floatRect.w}px`,
+                  "--call-h": `${floatRect.h}px`,
+                  ...(floatRect.x !== null && floatRect.y !== null
+                    ? { "--call-x": `${floatRect.x}px`, "--call-y": `${floatRect.y}px` }
+                    : {}),
+                } as React.CSSProperties)
+              : undefined
+          }
           className={cn(
-            "fixed z-50 flex flex-col bg-[#0b141a] text-white transition-all duration-200",
+            "fixed z-50 flex flex-col bg-[#0b141a] text-white",
             rotatedLandscape
               ? "portrait:left-1/2 portrait:top-1/2 portrait:h-[100dvw] portrait:w-[100dvh] portrait:-translate-x-1/2 portrait:-translate-y-1/2 portrait:rotate-90 landscape:inset-0 sm:inset-0 sm:h-auto sm:w-auto sm:translate-x-0 sm:translate-y-0 sm:rotate-0"
               : "inset-0",
             !desktopFullscreen &&
               !rotatedLandscape &&
-              "sm:inset-auto sm:bottom-4 sm:right-4 sm:h-[500px] sm:w-[700px] sm:max-h-[calc(100dvh-2rem)] sm:max-w-[calc(100vw-2rem)] sm:overflow-hidden sm:rounded-2xl sm:border sm:border-white/15 sm:shadow-2xl"
+              (floatRect.x !== null && floatRect.y !== null
+                ? "sm:inset-auto sm:left-[var(--call-x)] sm:top-[var(--call-y)] sm:h-[var(--call-h)] sm:w-[var(--call-w)] sm:overflow-hidden sm:rounded-2xl sm:border sm:border-white/15 sm:shadow-2xl"
+                : "sm:inset-auto sm:bottom-4 sm:right-4 sm:h-[var(--call-h)] sm:w-[var(--call-w)] sm:max-h-[calc(100dvh-2rem)] sm:max-w-[calc(100vw-2rem)] sm:overflow-hidden sm:rounded-2xl sm:border sm:border-white/15 sm:shadow-2xl")
           )}
         >
+          {/* Desktop top-left resize grip handle */}
+          {!desktopFullscreen && !rotatedLandscape && (
+            <div
+              onPointerDown={(e) => beginFloatDrag("resize", e)}
+              title="Drag to resize call window"
+              aria-hidden="true"
+              className="absolute left-0 top-0 z-40 hidden h-5 w-5 cursor-nwse-resize items-start justify-start p-1 text-white/40 hover:text-white/80 sm:flex"
+            >
+              <span className="h-2 w-2 rounded-tl-[2px] border-l-2 border-t-2 border-current" />
+            </div>
+          )}
           {/* Top hover hot-zone (reveals header when hidden) */}
           {!chromeVisible && callPanel === "none" && !whiteboardOpen && (
             <div
@@ -1628,8 +1724,10 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
 
           {/* Top Bar (slides off top when immersive mode hides chrome) */}
           <header
+            onPointerDown={(e) => beginFloatDrag("move", e)}
             className={cn(
               "absolute inset-x-0 top-0 z-30 flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#0b141a]/90 px-3 pt-[env(safe-area-inset-top)] backdrop-blur-md transition-all duration-300 ease-out landscape:min-h-11 landscape:py-1 sm:min-h-16 sm:px-5",
+              !desktopFullscreen && !rotatedLandscape && "sm:cursor-grab sm:active:cursor-grabbing",
               chromeVisible || callPanel !== "none" || whiteboardOpen
                 ? "translate-y-0 opacity-100"
                 : "pointer-events-none -translate-y-full opacity-0"

@@ -197,39 +197,7 @@ const NavRail = () => {
 
         <div className="my-1 hidden h-px w-7 bg-wa-divider sm:block" />
 
-        {secondaryItems.map((item) => renderItem(item, false))}
-
-        {/* Mobile Settings tab sits inline in the bottom tab bar */}
-        <Link
-          href="/settings"
-          title="Profile & Settings"
-          aria-label="Profile & Settings"
-          className="relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-wa-icon transition-all duration-150 active:scale-95 sm:hidden"
-        >
-          <span
-            className={cn(
-              "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
-              pathname === "/settings" && "bg-wa-green/15"
-            )}
-          >
-            <Settings
-              className={cn(
-                "h-[20px] w-[20px]",
-                pathname === "/settings" && "text-wa-green"
-              )}
-            />
-          </span>
-          <span
-            className={cn(
-              "truncate text-[10px] font-medium leading-tight",
-              pathname === "/settings"
-                ? "font-semibold text-wa-green"
-                : "text-muted-foreground"
-            )}
-          >
-            Settings
-          </span>
-        </Link>
+        {secondaryItems.map((item) => renderItem(item, true))}
       </div>
 
       <div className="hidden flex-col items-center gap-2 sm:flex">
