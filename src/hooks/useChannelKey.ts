@@ -18,6 +18,15 @@ export function notifyChannelKeyChanged(channelId: string) {
   }
 }
 
+export function subscribeChannelKeyChanges(
+  listener: (channelId: string) => void
+) {
+  keyChangeListeners.add(listener);
+  return () => {
+    keyChangeListeners.delete(listener);
+  };
+}
+
 export const useChannelKey = (channelId: string) => {
   const [keyInfo, setKeyInfo] = useState<ChannelKeyInfo | null>(null);
   const [version, setVersion] = useState(0);

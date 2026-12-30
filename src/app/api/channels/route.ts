@@ -33,9 +33,33 @@ export async function GET() {
     }
 
     const docs = await localDb.listChannels(sessionUser.uid);
+    const channels = await Promise.all(
+      docs.map(async (doc) => {
+        const ch = toForumChannel(doc);
+        if (
+          ch.messageCount > 0 &&
+          (!ch.lastMessageCiphertext || !ch.lastSenderId) &&
+          !ch.lastMessage.startsWith("Missed ")
+        ) {
+          const msgs = await localDb.listMessages(doc.id);
+          const latest = msgs[msgs.length - 1];
+          if (latest && !latest.deleted) {
+            ch.lastSenderId = ch.lastSenderId || latest.senderId;
+            if (latest.encrypted) {
+              ch.lastMessageEncrypted = true;
+              ch.lastMessageCiphertext = latest.ciphertext ?? "";
+              ch.lastMessageIv = latest.iv ?? "";
+              ch.lastMessageHasImage = Boolean(latest.img);
+            }
+          }
+        }
+        return ch;
+      })
+    );
+
     return NextResponse.json(
       {
-        channels: docs.map((doc) => toForumChannel(doc)),
+        channels,
         onlineCount: eventBus.getOnlineCount(),
       },
       { status: 200 }

@@ -41,18 +41,39 @@ export async function GET(request: Request) {
         ts: Date.now(),
       });
 
+      const canReceiveChannel = (channelId: string) =>
+        !channelId.startsWith("dm-") || channelId.includes(sessionUser.uid);
+
       const unsubs = [
-        eventBus.on("forum:message", (p) => send("forum:message", p)),
-        eventBus.on("forum:message-updated", (p) =>
-          send("forum:message-updated", p)
-        ),
-        eventBus.on("forum:channel", (p) => send("forum:channel", p)),
-        eventBus.on("forum:channel-updated", (p) =>
-          send("forum:channel-updated", p)
-        ),
-        eventBus.on("forum:channel-cleared", (p) =>
-          send("forum:channel-cleared", p)
-        ),
+        eventBus.on("forum:message", (p) => {
+          if (canReceiveChannel(p.channelId)) send("forum:message", p);
+        }),
+        eventBus.on("forum:message-updated", (p) => {
+          if (canReceiveChannel(p.channelId)) send("forum:message-updated", p);
+        }),
+        eventBus.on("forum:channel", (p) => {
+          if (
+            p.channel.type === "dm" &&
+            p.channel.participants &&
+            !p.channel.participants.includes(sessionUser.uid)
+          ) {
+            return;
+          }
+          send("forum:channel", p);
+        }),
+        eventBus.on("forum:channel-updated", (p) => {
+          if (
+            p.channel.type === "dm" &&
+            p.channel.participants &&
+            !p.channel.participants.includes(sessionUser.uid)
+          ) {
+            return;
+          }
+          send("forum:channel-updated", p);
+        }),
+        eventBus.on("forum:channel-cleared", (p) => {
+          if (canReceiveChannel(p.channelId)) send("forum:channel-cleared", p);
+        }),
         eventBus.on("forum:presence", (p) => send("forum:presence", p)),
         eventBus.on("typing:update", (p) => {
           if (p.userId !== sessionUser.uid) {

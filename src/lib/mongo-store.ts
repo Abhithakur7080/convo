@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { Filter } from "mongodb";
 import { getMongoDb } from "@/lib/mongodb";
 import type {
+  DbCallSignal,
   DbChannel,
   DbContactSubmission,
   DbMessage,
@@ -14,6 +15,7 @@ import type {
   CallEventMeta,
   CallLogItem,
   CallMode,
+  CallSignalPayload,
   ForumChannel,
   MessageReplyPreview,
   ReelComment,
@@ -271,6 +273,11 @@ export const mongoStore = {
         {
           $set: {
             lastMessage: "",
+            lastMessageEncrypted: false,
+            lastMessageCiphertext: "",
+            lastMessageIv: "",
+            lastMessageHasImage: false,
+            lastSenderId: "",
             lastSenderName: "",
             lastMessageTime: "",
             messageCount: 0,
@@ -394,6 +401,11 @@ export const mongoStore = {
         {
           $set: {
             lastMessage: lastMessagePreview,
+            lastMessageEncrypted: Boolean(input.encrypted),
+            lastMessageCiphertext: input.encrypted ? input.ciphertext ?? "" : "",
+            lastMessageIv: input.encrypted ? input.iv ?? "" : "",
+            lastMessageHasImage: Boolean(input.img),
+            lastSenderId: message.senderId,
             lastSenderName: message.senderName,
             lastMessageTime: input.time,
             updatedAt: now,
@@ -408,6 +420,11 @@ export const mongoStore = {
       channel: stripId(updated) ?? {
         ...existingChannel,
         lastMessage: lastMessagePreview,
+        lastMessageEncrypted: Boolean(input.encrypted),
+        lastMessageCiphertext: input.encrypted ? input.ciphertext ?? "" : "",
+        lastMessageIv: input.encrypted ? input.iv ?? "" : "",
+        lastMessageHasImage: Boolean(input.img),
+        lastSenderId: message.senderId,
         lastSenderName: message.senderName,
         lastMessageTime: input.time,
         messageCount: existingChannel.messageCount + 1,
@@ -1080,6 +1097,64 @@ export const mongoStore = {
         { isDm: true, allowedUserIds: userId },
         { isDm: { $ne: true }, callerId: userId },
       ],
+    });
+  },
+
+  // --- Call Signals (cross-instance relay) ---
+  async pushCallSignal(
+    signal: CallSignalPayload,
+    allowedUserIds?: string[]
+  ): Promise<DbCallSignal> {
+    const db = await getMongoDb();
+    const now = Date.now();
+    const record: DbCallSignal = {
+      ...signal,
+      id: signal.id || `sig-${crypto.randomUUID()}`,
+      createdAt: signal.createdAt || new Date(now).toISOString(),
+      allowedUserIds,
+      expiresAt: new Date(now + 2 * 60 * 1000).toISOString(),
+    };
+    const col = db.collection<DbCallSignal>("call_signals");
+    await col.insertOne({ ...record });
+    // Opportunistically clean up stale signals without requiring manual TTL index setup.
+    void col
+      .deleteMany({ expiresAt: { $lt: new Date(now).toISOString() } })
+      .catch(() => {});
+    return record;
+  },
+
+  async listCallSignalsSince(input: {
+    userId: string;
+    sinceIso: string;
+  }): Promise<DbCallSignal[]> {
+    const db = await getMongoDb();
+    const col = db.collection<DbCallSignal>("call_signals");
+    const docs = await col
+      .find(
+        {
+          createdAt: { $gt: input.sinceIso },
+          fromUserId: { $ne: input.userId },
+          $or: [
+            { targetUserId: { $exists: false } },
+            { targetUserId: "" },
+            { targetUserId: input.userId },
+          ],
+        },
+        NO_ID
+      )
+      .sort({ createdAt: 1 })
+      .limit(100)
+      .toArray();
+
+    return docs.filter((sig) => {
+      if (
+        sig.allowedUserIds &&
+        sig.allowedUserIds.length > 0 &&
+        !sig.allowedUserIds.includes(input.userId)
+      ) {
+        return false;
+      }
+      return true;
     });
   },
 

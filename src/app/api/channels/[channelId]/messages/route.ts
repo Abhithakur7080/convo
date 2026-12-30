@@ -125,6 +125,7 @@ export async function POST(
       channelId: channel.id,
       message,
       lastMessage: lastMessagePreview,
+      lastSenderId: message.senderId,
       lastSenderName: message.senderName,
       lastMessageTime: message.time,
       messageCount: updatedChannel.messageCount,

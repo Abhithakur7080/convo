@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuthContext } from "@/config/AuthContext";
+import { usePeopleQuery } from "@/hooks/useSocial";
 import { decryptImageToObjectUrl } from "@/lib/e2ee";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
@@ -99,6 +100,7 @@ const Message = ({
   onCallAgain,
 }: MessageProps) => {
   const { user } = useAuthContext();
+  const { data: people = [] } = usePeopleQuery();
   const isOwner = message.senderId === user?.uid;
   const isPending = message.id.startsWith("temp-");
   const isDeleted = Boolean(message.deleted);
@@ -179,6 +181,115 @@ const Message = ({
     ([, users]) => users.length > 0
   );
 
+  const totalReactionCount = reactionEntries.reduce(
+    (sum, [, uids]) => sum + uids.length,
+    0
+  );
+
+  const groupedReactionsMap = new Map<
+    string,
+    { uid: string; name: string; photo: string; emojis: string[] }
+  >();
+  for (const [emoji, uids] of reactionEntries) {
+    for (const uid of uids) {
+      const existing = groupedReactionsMap.get(uid);
+      if (existing) {
+        if (!existing.emojis.includes(emoji)) {
+          existing.emojis.push(emoji);
+        }
+        continue;
+      }
+      if (uid === user?.uid) {
+        groupedReactionsMap.set(uid, {
+          uid,
+          name: "You",
+          photo: user.photoURL || "/user.png",
+          emojis: [emoji],
+        });
+      } else {
+        const person = people.find((p) => p.uid === uid);
+        groupedReactionsMap.set(uid, {
+          uid,
+          name: person?.displayName || "Member",
+          photo: person?.photoURL || "/user.png",
+          emojis: [emoji],
+        });
+      }
+    }
+  }
+  const reactionUsers = Array.from(groupedReactionsMap.values());
+
+  const renderReactionPills = () =>
+    reactionEntries.length > 0 ? (
+      <div
+        className={cn(
+          "group/rxn absolute -bottom-4 z-10 flex flex-wrap gap-1 hover:z-50",
+          isOwner ? "right-2" : "left-2"
+        )}
+      >
+        <div
+          role="tooltip"
+          className={cn(
+            "pointer-events-none invisible absolute bottom-full z-50 mb-1.5 min-w-[168px] max-w-[230px] rounded-xl border border-wa-divider bg-popover p-2 text-xs text-popover-foreground opacity-0 shadow-xl transition-opacity duration-150 group-hover/rxn:visible group-hover/rxn:opacity-100",
+            isOwner ? "right-0" : "left-0"
+          )}
+        >
+          <p className="mb-1.5 border-b border-wa-divider pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Reactions ({totalReactionCount})
+          </p>
+          <ul className="max-h-40 space-y-1.5 overflow-y-auto">
+            {reactionUsers.map((item) => (
+              <li
+                key={item.uid}
+                className="flex items-center justify-between gap-2"
+              >
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <Avatar className="h-4.5 w-4.5 shrink-0 border border-wa-divider">
+                    <AvatarImage src={item.photo} alt={item.name} />
+                    <AvatarFallback className="text-[8px] font-semibold">
+                      {item.name.slice(0, 2).toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="truncate font-medium text-foreground">
+                    {item.name}
+                  </span>
+                </div>
+                <span className="flex shrink-0 items-center gap-0.5 text-sm leading-none">
+                  {item.emojis.map((emoji) => (
+                    <span key={emoji}>{emoji}</span>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {reactionEntries.map(([emoji, users]) => {
+          const reactedByMe = user?.uid ? users.includes(user.uid) : false;
+          return (
+            <button
+              key={emoji}
+              type="button"
+              onClick={() => onReact?.(message.id, emoji)}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] shadow-xs transition hover:scale-105",
+                reactedByMe
+                  ? "border-wa-green bg-card font-medium text-foreground ring-1 ring-wa-green/30"
+                  : "border-wa-divider bg-card text-muted-foreground"
+              )}
+            >
+              <span>{emoji}</span>
+              {users.length > 1 && (
+                <span className="text-[10px] font-semibold">
+                  {users.length}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    ) : null;
+
   const canAct = !isPending && !isDeleted;
 
   // Dedicated WhatsApp-style in-chat call event bubble
@@ -210,18 +321,24 @@ const Message = ({
     const subtitle = isActive
       ? ev.mode === "stream"
         ? "Tap to watch live"
-        : `${ev.participantCount} joined \u2022 Tap to join`
+        : ev.isDm
+          ? isOwner
+            ? "Calling..."
+            : "Incoming call \u2022 Tap to answer"
+          : `${ev.participantCount} joined \u2022 Tap to join`
       : isMissed
         ? ev.isDm
           ? ev.status === "declined"
             ? "Declined"
             : "Click to call back"
           : `${ev.invitedCount} invited`
-        : ev.durationSec
-          ? formatCallDuration(ev.durationSec)
-          : ev.isDm
-            ? "Ended"
-            : `${ev.participantCount} joined`;
+        : ev.isDm
+          ? ev.durationSec
+            ? formatCallDuration(ev.durationSec)
+            : "Ended"
+          : ev.durationSec
+            ? `${formatCallDuration(ev.durationSec)} \u2022 Call ended`
+            : `${ev.participantCount} joined \u2022 Call ended`;
 
     return (
       <div
@@ -419,7 +536,12 @@ const Message = ({
               </div>
             </button>
 
-            <div className="flex items-center justify-end px-1.5 pt-1">
+            <div
+              className={cn(
+                "flex items-center justify-end px-1.5 pt-1",
+                reactionEntries.length > 0 && "pb-2"
+              )}
+            >
               <span className="text-[11px] leading-none text-wa-bubble-meta">
                 {message.time}
               </span>
@@ -427,40 +549,7 @@ const Message = ({
           </div>
 
           {/* Emoji Reaction Pills */}
-          {reactionEntries.length > 0 && (
-            <div
-              className={cn(
-                "absolute -bottom-3.5 z-10 flex flex-wrap gap-1",
-                isOwner ? "right-2" : "left-2"
-              )}
-            >
-              {reactionEntries.map(([emoji, users]) => {
-                const reactedByMe = user?.uid
-                  ? users.includes(user.uid)
-                  : false;
-                return (
-                  <button
-                    key={emoji}
-                    type="button"
-                    onClick={() => onReact?.(message.id, emoji)}
-                    className={cn(
-                      "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] shadow-xs transition hover:scale-105",
-                      reactedByMe
-                        ? "border-wa-green bg-wa-green/15 text-foreground"
-                        : "border-wa-divider bg-card text-muted-foreground"
-                    )}
-                  >
-                    <span>{emoji}</span>
-                    {users.length > 1 && (
-                      <span className="text-[10px] font-semibold">
-                        {users.length}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          {renderReactionPills()}
         </div>
 
         {/* Floating reaction button on right for incoming (matches screenshot) */}
@@ -818,40 +907,7 @@ const Message = ({
           </div>
 
           {/* Emoji Reaction Pills */}
-          {reactionEntries.length > 0 && (
-            <div
-              className={cn(
-                "absolute -bottom-4 z-10 flex flex-wrap gap-1",
-                isOwner ? "right-2" : "left-2"
-              )}
-            >
-              {reactionEntries.map(([emoji, users]) => {
-                const reactedByMe = user?.uid
-                  ? users.includes(user.uid)
-                  : false;
-                return (
-                  <button
-                    key={emoji}
-                    type="button"
-                    onClick={() => onReact?.(message.id, emoji)}
-                    className={cn(
-                      "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] shadow-xs transition hover:scale-105",
-                      reactedByMe
-                        ? "border-wa-green bg-wa-green/15 text-foreground"
-                        : "border-wa-divider bg-card text-muted-foreground"
-                    )}
-                  >
-                    <span>{emoji}</span>
-                    {users.length > 1 && (
-                      <span className="text-[10px] font-semibold">
-                        {users.length}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          {renderReactionPills()}
           </div>
 
           {/* Floating Smile reaction trigger outside right for incoming */}

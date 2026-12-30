@@ -29,7 +29,9 @@ export const useChannelsQuery = () => {
   return useQuery<ForumChannel[]>({
     queryKey: queryKeys.channels,
     enabled: Boolean(user?.uid),
-    staleTime: 60 * 1000,
+    staleTime: 30 * 1000,
+    refetchInterval: 4000,
+    refetchIntervalInBackground: false,
     queryFn: async () => {
       const data = await apiRequest<ChannelsResponse>("/api/channels");
       return data.channels;
@@ -43,7 +45,9 @@ export const useChannelMessages = (channelId?: string | null) => {
   return useQuery<ChatMessage[]>({
     queryKey: queryKeys.channelMessages(channelId),
     enabled: Boolean(user?.uid && channelId),
-    staleTime: Infinity,
+    staleTime: 30 * 1000,
+    refetchInterval: 4000,
+    refetchIntervalInBackground: false,
     gcTime: 10 * 60 * 1000,
     queryFn: async () => {
       if (!channelId) return [];
@@ -206,6 +210,7 @@ export const useSendMessageMutation = () => {
             ? {
                 ...c,
                 lastMessage: preview,
+                lastSenderId: vars.senderId,
                 lastSenderName: vars.senderName,
                 lastMessageTime: vars.time,
                 messageCount: c.messageCount + 1,
@@ -431,6 +436,11 @@ export const useClearChatMutation = () => {
             ? {
                 ...c,
                 lastMessage: "",
+                lastMessageEncrypted: false,
+                lastMessageCiphertext: "",
+                lastMessageIv: "",
+                lastMessageHasImage: false,
+                lastSenderId: "",
                 lastSenderName: "",
                 lastMessageTime: "",
                 messageCount: 0,

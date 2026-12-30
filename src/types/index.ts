@@ -18,6 +18,11 @@ export interface ForumChannel {
   type?: "group" | "dm";
   participants?: string[];
   lastMessage: string;
+  lastMessageEncrypted?: boolean;
+  lastMessageCiphertext?: string;
+  lastMessageIv?: string;
+  lastMessageHasImage?: boolean;
+  lastSenderId?: string;
   lastSenderName: string;
   lastMessageTime: string;
   messageCount: number;
@@ -121,6 +126,7 @@ export interface CallParticipant {
   muted: boolean;
   cameraOff: boolean;
   screenSharing: boolean;
+  handRaised?: boolean;
 }
 
 export interface ActiveCallRoom {
@@ -148,6 +154,8 @@ export type CallSignalType =
   | "media";
 
 export interface CallSignalPayload {
+  id?: string;
+  createdAt?: string;
   type: CallSignalType;
   callId: string;
   channelId: string;
@@ -164,6 +172,11 @@ export interface CallSignalPayload {
   muted?: boolean;
   cameraOff?: boolean;
   screenSharing?: boolean;
+  handRaised?: boolean;
+  reactionEmoji?: string;
+  chatText?: string;
+  chatId?: string;
+  convertToGroup?: boolean;
 }
 
 export interface CallLogItem {
@@ -212,6 +225,7 @@ export interface RealtimeEventMap {
     channelId: string;
     message: ChatMessage;
     lastMessage: string;
+    lastSenderId?: string;
     lastSenderName: string;
     lastMessageTime: string;
     messageCount: number;

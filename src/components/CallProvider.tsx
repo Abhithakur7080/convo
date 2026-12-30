@@ -11,7 +11,9 @@ import {
 } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
+  Hand,
   Maximize2,
+  MessageSquare,
   Mic,
   MicOff,
   Minimize2,
@@ -20,12 +22,18 @@ import {
   Radio,
   ScreenShare,
   ScreenShareOff,
+  Send,
+  Smile,
+  Sparkles,
+  UserPlus,
   Users,
   Video,
   VideoOff,
+  X,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuthContext } from "@/config/AuthContext";
+import { usePeopleQuery } from "@/hooks/useSocial";
 import { apiRequest } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -75,6 +83,44 @@ interface IncomingInvite {
   fromUserPhoto: string;
 }
 
+const CALL_REACTION_EMOJIS = ["👍", "❤️", "😂", "👏", "🎉", "🔥"];
+
+const VIDEO_FILTERS = [
+  { id: "none", label: "None", css: "none" },
+  { id: "warm", label: "Warm", css: "sepia(0.28) saturate(1.25) brightness(1.04)" },
+  { id: "cool", label: "Cool", css: "hue-rotate(185deg) saturate(0.85) brightness(1.03)" },
+  { id: "bw", label: "B&W", css: "grayscale(1) contrast(1.1)" },
+  { id: "vivid", label: "Vivid", css: "saturate(1.45) contrast(1.08)" },
+  { id: "soft", label: "Soft", css: "brightness(1.08) contrast(0.92) saturate(0.95)" },
+] as const;
+
+const CALL_BACKGROUNDS = [
+  { id: "default", label: "Dark", className: "bg-[#202c33]" },
+  { id: "emerald", label: "Emerald", className: "bg-gradient-to-br from-[#064e3b] via-[#065f46] to-[#022c22]" },
+  { id: "ocean", label: "Ocean", className: "bg-gradient-to-br from-[#0c4a6e] via-[#155e75] to-[#082f49]" },
+  { id: "sunset", label: "Sunset", className: "bg-gradient-to-br from-[#7c2d12] via-[#9a3412] to-[#4c0519]" },
+  { id: "dusk", label: "Dusk", className: "bg-gradient-to-br from-[#312e81] via-[#4c1d95] to-[#1e1b4b]" },
+  { id: "studio", label: "Studio", className: "bg-gradient-to-br from-[#27272a] via-[#18181b] to-[#09090b]" },
+] as const;
+
+type CallFilterId = (typeof VIDEO_FILTERS)[number]["id"];
+type CallBackgroundId = (typeof CALL_BACKGROUNDS)[number]["id"];
+
+interface CallChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  time: string;
+}
+
+interface FloatingReaction {
+  id: string;
+  emoji: string;
+  senderName: string;
+  leftPct: number;
+}
+
 interface RemotePeerMedia {
   userId: string;
   userName: string;
@@ -83,6 +129,7 @@ interface RemotePeerMedia {
   muted: boolean;
   cameraOff: boolean;
   screenSharing: boolean;
+  handRaised?: boolean;
 }
 
 interface CallContextValue {
@@ -132,6 +179,9 @@ const VideoTile = ({
   muted,
   cameraOff,
   screenSharing,
+  handRaised = false,
+  videoFilter = "none",
+  bgClassName = "bg-[#202c33]",
   isSelf = false,
   isHost = false,
 }: {
@@ -141,6 +191,9 @@ const VideoTile = ({
   muted?: boolean;
   cameraOff?: boolean;
   screenSharing?: boolean;
+  handRaised?: boolean;
+  videoFilter?: string;
+  bgClassName?: string;
   isSelf?: boolean;
   isHost?: boolean;
 }) => {
@@ -160,13 +213,30 @@ const VideoTile = ({
   }, [stream, hasVideo]);
 
   return (
-    <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-[#202c33] shadow-lg">
+    <div
+      className={cn(
+        "relative flex aspect-video max-h-[calc(100dvh-13rem)] w-full items-center justify-center overflow-hidden rounded-2xl border border-white/10 shadow-lg",
+        bgClassName,
+        handRaised && "ring-2 ring-amber-400"
+      )}
+    >
+      {handRaised && (
+        <div className="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-1 text-xs font-bold text-black shadow-md">
+          <span>✋</span>
+          <span>Hand</span>
+        </div>
+      )}
       {stream && (
         <video
           ref={videoRef}
           autoPlay
           playsInline
           muted={isSelf}
+          style={
+            videoFilter && videoFilter !== "none"
+              ? { filter: videoFilter }
+              : undefined
+          }
           className={cn(
             "h-full w-full object-cover",
             screenSharing && "object-contain bg-black",
@@ -218,10 +288,13 @@ const VideoTile = ({
 
 export const CallProvider = ({ children }: { children: ReactNode }) => {
   const { user } = useAuthContext();
+  const { data: people = [] } = usePeopleQuery();
   const { data: activeCalls = EMPTY_CALLS } = useQuery<ActiveCallRoom[]>({
     queryKey: queryKeys.activeCalls,
     enabled: Boolean(user?.uid),
-    staleTime: Infinity,
+    staleTime: 4000,
+    refetchInterval: 4000,
+    refetchIntervalInBackground: false,
     initialData: EMPTY_CALLS,
     queryFn: async () => {
       const data = await apiRequest<{ activeCalls: ActiveCallRoom[] }>(
@@ -233,6 +306,10 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
 
   const [currentCall, setCurrentCall] = useState<CurrentCallState | null>(null);
   const [incoming, setIncoming] = useState<IncomingInvite | null>(null);
+  const incomingRef = useRef<IncomingInvite | null>(null);
+  useEffect(() => {
+    incomingRef.current = incoming;
+  }, [incoming]);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
   const [remotePeers, setRemotePeers] = useState<
@@ -241,8 +318,25 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   const [muted, setMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(false);
   const [screenSharing, setScreenSharing] = useState(false);
+  const [handRaised, setHandRaised] = useState(false);
+  const [selectedFilter, setSelectedFilter] = useState<CallFilterId>("none");
+  const [selectedBg, setSelectedBg] = useState<CallBackgroundId>("default");
+  const [callPanel, setCallPanel] = useState<
+    "none" | "people" | "effects" | "chat" | "reactions"
+  >("none");
+  const [callMessages, setCallMessages] = useState<CallChatMessage[]>([]);
+  const [callChatDraft, setCallChatDraft] = useState("");
+  const [unreadCallChat, setUnreadCallChat] = useState(0);
+  const [floatingReactions, setFloatingReactions] = useState<
+    FloatingReaction[]
+  >([]);
   const [minimized, setMinimized] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const callPanelRef = useRef<"none" | "people" | "effects" | "chat" | "reactions">("none");
+  useEffect(() => {
+    callPanelRef.current = callPanel;
+    if (callPanel === "chat") setUnreadCallChat(0);
+  }, [callPanel]);
 
   const pcsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const localStreamRef = useRef<MediaStream | null>(null);
@@ -392,6 +486,115 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
     []
   );
 
+  const endCallLocally = useCallback(() => {
+    stopAllMedia();
+    setCurrentCall(null);
+    setHandRaised(false);
+    setCallPanel("none");
+    setCallMessages([]);
+    setCallChatDraft("");
+    setUnreadCallChat(0);
+    setFloatingReactions([]);
+  }, [stopAllMedia]);
+
+  const spawnFloatingReaction = useCallback(
+    (emoji: string, senderName: string) => {
+      const id = `rx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const leftPct = 20 + Math.floor(Math.random() * 60);
+      setFloatingReactions((prev) => [
+        ...prev.slice(-12),
+        { id, emoji, senderName, leftPct },
+      ]);
+      setTimeout(() => {
+        setFloatingReactions((prev) => prev.filter((item) => item.id !== id));
+      }, 2400);
+    },
+    []
+  );
+
+  const toggleHandRaise = useCallback(() => {
+    const active = currentCallRef.current;
+    if (!active) return;
+    const next = !handRaised;
+    setHandRaised(next);
+    void sendSignal({
+      type: "media",
+      callId: active.callId,
+      channelId: active.channelId,
+      handRaised: next,
+    });
+  }, [handRaised]);
+
+  const sendCallReaction = useCallback(
+    (emoji: string) => {
+      const active = currentCallRef.current;
+      if (!active) return;
+      spawnFloatingReaction(emoji, "You");
+      void sendSignal({
+        type: "media",
+        callId: active.callId,
+        channelId: active.channelId,
+        reactionEmoji: emoji,
+      });
+      setCallPanel("none");
+    },
+    [spawnFloatingReaction]
+  );
+
+  const sendCallChatMessage = useCallback(() => {
+    const active = currentCallRef.current;
+    const text = callChatDraft.trim();
+    if (!active || !text || !user) return;
+    const id = `cmsg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const now = new Date().toLocaleTimeString(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    setCallMessages((prev) => [
+      ...prev,
+      { id, senderId: user.uid, senderName: "You", text, time: now },
+    ]);
+    setCallChatDraft("");
+    void sendSignal({
+      type: "media",
+      callId: active.callId,
+      channelId: active.channelId,
+      chatId: id,
+      chatText: text,
+    });
+  }, [callChatDraft, user]);
+
+  const invitePersonToCall = useCallback(
+    (person: { uid: string; displayName: string }) => {
+      const active = currentCallRef.current;
+      if (!active) return;
+      const nextRoomName = active.isDm ? "Group call" : active.roomName;
+      if (active.isDm) {
+        setCurrentCall((prev) =>
+          prev ? { ...prev, isDm: false, roomName: nextRoomName } : prev
+        );
+      }
+      void sendSignal({
+        type: "invite",
+        callId: active.callId,
+        channelId: active.channelId,
+        roomName: nextRoomName,
+        mode: active.mode,
+        isDm: false,
+        convertToGroup: true,
+        targetUserId: person.uid,
+        role: "participant",
+      });
+      toast.success(
+        active.isDm
+          ? `Added ${person.displayName} — converted to group call`
+          : `Invited ${person.displayName} to the call`
+      );
+      setCallPanel("none");
+    },
+    []
+  );
+
   const leaveCall = useCallback(() => {
     const active = currentCallRef.current;
     if (active) {
@@ -401,9 +604,8 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
         channelId: active.channelId,
       });
     }
-    stopAllMedia();
-    setCurrentCall(null);
-  }, [stopAllMedia]);
+    endCallLocally();
+  }, [endCallLocally]);
 
   const startCall = useCallback(
     async ({
@@ -485,10 +687,13 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
       );
       setMuted(role === "viewer" || !stream?.getAudioTracks().length);
 
+      const displayRoomName =
+        room.isDm && room.hostId !== user?.uid ? room.hostName : room.roomName;
+
       const state: CurrentCallState = {
         callId: room.callId,
         channelId: room.channelId,
-        roomName: room.roomName,
+        roomName: displayRoomName,
         mode: room.mode,
         role,
         isDm: room.isDm,
@@ -512,7 +717,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
           !stream?.getVideoTracks().length,
       });
     },
-    [acquireMedia, leaveCall]
+    [acquireMedia, leaveCall, user?.uid]
   );
 
   const toggleMute = useCallback(() => {
@@ -641,7 +846,9 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
         setIncoming({
           callId: signal.callId,
           channelId: signal.channelId,
-          roomName: signal.roomName || signal.fromUserName,
+          roomName: signal.isDm
+            ? signal.fromUserName
+            : signal.roomName || signal.fromUserName,
           mode: signal.mode ?? "audio",
           isDm: Boolean(signal.isDm),
           fromUserId: signal.fromUserId,
@@ -652,10 +859,15 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
       }
 
       if (signal.type === "leave") {
-        if (incoming?.callId === signal.callId) {
+        if (incomingRef.current?.callId === signal.callId) {
           setIncoming(null);
         }
         if (active?.callId === signal.callId) {
+          if (active.isDm) {
+            endCallLocally();
+            toast("Call ended");
+            return;
+          }
           const pc = pcsRef.current.get(signal.fromUserId);
           if (pc) {
             pc.close();
@@ -672,12 +884,51 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
 
       if (signal.type === "decline" && active?.callId === signal.callId) {
         toast(`${signal.fromUserName} declined the call`);
+        if (active.isDm) {
+          endCallLocally();
+        }
         return;
       }
 
       if (!active || active.callId !== signal.callId) return;
 
       if (signal.type === "media") {
+        if (signal.convertToGroup && active.isDm) {
+          setCurrentCall((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  isDm: false,
+                  roomName: signal.roomName || "Group call",
+                }
+              : prev
+          );
+        }
+        if (signal.reactionEmoji) {
+          spawnFloatingReaction(signal.reactionEmoji, signal.fromUserName);
+        }
+        if (signal.chatText && signal.chatId) {
+          const now = new Date().toLocaleTimeString(undefined, {
+            hour: "numeric",
+            minute: "2-digit",
+          });
+          setCallMessages((prev) => {
+            if (prev.some((m) => m.id === signal.chatId)) return prev;
+            return [
+              ...prev,
+              {
+                id: signal.chatId!,
+                senderId: signal.fromUserId,
+                senderName: signal.fromUserName,
+                text: signal.chatText!,
+                time: now,
+              },
+            ];
+          });
+          if (callPanelRef.current !== "chat") {
+            setUnreadCallChat((c) => c + 1);
+          }
+        }
         setRemotePeers((prev) => {
           const existing = prev[signal.fromUserId];
           if (!existing) return prev;
@@ -688,6 +939,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               muted: signal.muted ?? existing.muted,
               cameraOff: signal.cameraOff ?? existing.cameraOff,
               screenSharing: signal.screenSharing ?? existing.screenSharing,
+              handRaised: signal.handRaised ?? existing.handRaised,
             },
           };
         });
@@ -718,6 +970,11 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
 
       if (signal.type === "offer" && signal.sdp) {
         void (async () => {
+          const existingPc = pcsRef.current.get(signal.fromUserId);
+          if (existingPc) {
+            existingPc.close();
+            pcsRef.current.delete(signal.fromUserId);
+          }
           const pc = createPeerConnection(
             signal.fromUserId,
             signal.fromUserName,
@@ -773,10 +1030,106 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
 
     window.addEventListener("convo:call-signal", handler);
     return () => window.removeEventListener("convo:call-signal", handler);
-  }, [createPeerConnection, incoming?.callId]);
+  }, [createPeerConnection, endCallLocally, spawnFloatingReaction]);
 
   const peerList = Object.values(remotePeers);
   const totalCount = peerList.length + 1;
+
+  // Also clear stale incoming invite if the call is no longer active in DB polling.
+  useEffect(() => {
+    if (!incoming) return;
+    const stillActive = activeCalls.some((c) => c.callId === incoming.callId);
+    if (activeCalls.length > 0 && !stillActive) {
+      setIncoming(null);
+    }
+  }, [activeCalls, incoming]);
+
+  // Play up to 5 phone rings (Web Audio API) for incoming calls and outgoing 1:1 DM calls.
+  useEffect(() => {
+    const isIncomingRinging = Boolean(incoming && !currentCall);
+    const isOutgoingDmRinging = Boolean(
+      currentCall?.isDm &&
+        currentCall.role === "host" &&
+        peerList.length === 0
+    );
+    if (!isIncomingRinging && !isOutgoingDmRinging) return;
+
+    const MAX_RINGS = 5;
+    const RING_ON_MS = 1100;
+    const RING_INTERVAL_MS = 3200;
+
+    let cancelled = false;
+    let ringCount = 0;
+    let audioCtx: AudioContext | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const playSingleRing = () => {
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext })
+            .webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!audioCtx) audioCtx = new AudioCtx();
+        if (audioCtx.state === "suspended") {
+          void audioCtx.resume().catch(() => {});
+        }
+
+        const now = audioCtx.currentTime;
+        const osc1 = audioCtx.createOscillator();
+        const osc2 = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc1.type = "sine";
+        osc2.type = "sine";
+        osc1.frequency.setValueAtTime(isIncomingRinging ? 440 : 425, now);
+        osc2.frequency.setValueAtTime(isIncomingRinging ? 480 : 425, now);
+
+        const volume = isIncomingRinging ? 0.14 : 0.06;
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(volume, now + 0.04);
+        gain.gain.setValueAtTime(volume, now + RING_ON_MS / 1000 - 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + RING_ON_MS / 1000);
+
+        osc1.connect(gain);
+        osc2.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc1.start(now);
+        osc2.start(now);
+        osc1.stop(now + RING_ON_MS / 1000);
+        osc2.stop(now + RING_ON_MS / 1000);
+      } catch {
+        // Ignore autoplay restrictions before user interaction.
+      }
+    };
+
+    const scheduleNextRing = () => {
+      if (cancelled) return;
+      ringCount += 1;
+      if (ringCount > MAX_RINGS) {
+        if (isIncomingRinging) {
+          setIncoming(null);
+        } else if (isOutgoingDmRinging) {
+          toast("No answer");
+          leaveCall();
+        }
+        return;
+      }
+      playSingleRing();
+      timer = setTimeout(scheduleNextRing, RING_INTERVAL_MS);
+    };
+
+    scheduleNextRing();
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      if (audioCtx) {
+        void audioCtx.close().catch(() => {});
+      }
+    };
+  }, [incoming, currentCall, peerList.length, leaveCall]);
   const gridCols =
     totalCount <= 1
       ? "grid-cols-1 max-w-2xl"
@@ -985,44 +1338,293 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
             </button>
           </header>
 
-          {/* Adaptive Media Grid */}
-          <div className="flex flex-1 items-center justify-center overflow-y-auto p-5">
-            <div className={cn("grid w-full gap-4", gridCols)}>
-              <VideoTile
-                stream={screenSharing && screenStream ? screenStream : localStream}
-                name={user?.displayName ?? "You"}
-                photo={user?.photoURL || "/user.png"}
-                muted={muted}
-                cameraOff={cameraOff && !screenSharing}
-                screenSharing={screenSharing}
-                isSelf
-                isHost={currentCall.role === "host"}
-              />
-
-              {peerList.map((peer) => (
-                <VideoTile
-                  key={peer.userId}
-                  stream={peer.stream}
-                  name={peer.userName}
-                  photo={peer.userPhoto}
-                  muted={peer.muted}
-                  cameraOff={peer.cameraOff}
-                  screenSharing={peer.screenSharing}
-                />
+          {/* Adaptive Media Grid + Optional In-Call Side Drawer */}
+          <div className="relative flex min-h-0 flex-1 overflow-hidden">
+            {/* Floating Emoji Reactions */}
+            <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
+              {floatingReactions.map((rx) => (
+                <div
+                  key={rx.id}
+                  style={{ left: `${rx.leftPct}%` }}
+                  className="animate-call-reaction-float absolute bottom-4 flex flex-col items-center gap-0.5 drop-shadow-lg"
+                >
+                  <span className="text-4xl leading-none">{rx.emoji}</span>
+                  <span className="rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-medium text-white">
+                    {rx.senderName}
+                  </span>
+                </div>
               ))}
             </div>
+
+            <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-4 sm:p-5">
+              <div className={cn("grid w-full gap-3 sm:gap-4", gridCols)}>
+                <VideoTile
+                  stream={screenSharing && screenStream ? screenStream : localStream}
+                  name={user?.displayName ?? "You"}
+                  photo={user?.photoURL || "/user.png"}
+                  muted={muted}
+                  cameraOff={cameraOff && !screenSharing}
+                  screenSharing={screenSharing}
+                  handRaised={handRaised}
+                  videoFilter={
+                    VIDEO_FILTERS.find((f) => f.id === selectedFilter)?.css ?? "none"
+                  }
+                  bgClassName={
+                    CALL_BACKGROUNDS.find((b) => b.id === selectedBg)?.className ??
+                    "bg-[#202c33]"
+                  }
+                  isSelf
+                  isHost={currentCall.role === "host"}
+                />
+
+                {peerList.map((peer) => (
+                  <VideoTile
+                    key={peer.userId}
+                    stream={peer.stream}
+                    name={peer.userName}
+                    photo={peer.userPhoto}
+                    muted={peer.muted}
+                    cameraOff={peer.cameraOff}
+                    screenSharing={peer.screenSharing}
+                    handRaised={Boolean(peer.handRaised)}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* In-Call Chat Drawer */}
+            {callPanel === "chat" && (
+              <aside className="flex w-72 shrink-0 flex-col border-l border-white/10 bg-[#111b21] sm:w-80">
+                <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+                  <h3 className="text-sm font-semibold">In-call messages</h3>
+                  <button
+                    type="button"
+                    onClick={() => setCallPanel("none")}
+                    aria-label="Close chat"
+                    className="rounded-full p-1 text-white/70 hover:bg-white/10 hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="thin-scrollbar flex-1 space-y-2.5 overflow-y-auto p-3 text-xs">
+                  {callMessages.length === 0 ? (
+                    <p className="py-8 text-center text-white/50">
+                      Messages sent here are visible to everyone in this call.
+                    </p>
+                  ) : (
+                    callMessages.map((msg) => (
+                      <div
+                        key={msg.id}
+                        className={cn(
+                          "rounded-xl px-3 py-2",
+                          msg.senderId === user?.uid
+                            ? "ml-6 bg-wa-green/25 text-white"
+                            : "mr-6 bg-white/10 text-white"
+                        )}
+                      >
+                        <div className="mb-0.5 flex items-center justify-between gap-2 text-[10px] text-white/60">
+                          <span className="font-semibold text-white/85">
+                            {msg.senderName}
+                          </span>
+                          <span>{msg.time}</span>
+                        </div>
+                        <p className="whitespace-pre-wrap break-words">
+                          {msg.text}
+                        </p>
+                      </div>
+                    ))
+                  )}
+                </div>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    sendCallChatMessage();
+                  }}
+                  className="flex items-center gap-2 border-t border-white/10 p-3"
+                >
+                  <input
+                    type="text"
+                    value={callChatDraft}
+                    onChange={(e) => setCallChatDraft(e.target.value)}
+                    placeholder="Send a message..."
+                    className="min-w-0 flex-1 rounded-full bg-white/10 px-3 py-2 text-xs text-white placeholder:text-white/45 focus:outline-none focus:ring-1 focus:ring-wa-green"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!callChatDraft.trim()}
+                    aria-label="Send message"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-wa-green text-white transition hover:bg-wa-teal disabled:opacity-40"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                  </button>
+                </form>
+              </aside>
+            )}
+
+            {/* Add People Popover */}
+            {callPanel === "people" && (
+              <div className="absolute bottom-3 left-1/2 z-40 w-80 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-2xl border border-white/15 bg-[#182229] p-3 text-white shadow-2xl">
+                <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-2">
+                  <div>
+                    <h3 className="text-sm font-semibold">Add people</h3>
+                    {currentCall.isDm && (
+                      <p className="text-[11px] text-white/55">
+                        Converts this direct call into a group call
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCallPanel("none")}
+                    aria-label="Close add people"
+                    className="rounded-full p-1 text-white/70 hover:bg-white/10 hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <ul className="thin-scrollbar max-h-60 space-y-1 overflow-y-auto">
+                  {people
+                    .filter((p) => p.uid !== user?.uid)
+                    .map((person) => {
+                      const alreadyInCall = Boolean(remotePeers[person.uid]);
+                      return (
+                        <li
+                          key={person.uid}
+                          className="flex items-center justify-between gap-2 rounded-xl px-2 py-1.5 hover:bg-white/5"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <Avatar className="h-8 w-8 border border-white/10">
+                              <AvatarImage
+                                src={person.photoURL || "/user.png"}
+                                alt={person.displayName}
+                              />
+                              <AvatarFallback className="bg-wa-green/20 text-[10px]">
+                                {person.displayName.slice(0, 2).toUpperCase()}
+                              </AvatarFallback>
+                            </Avatar>
+                            <span className="truncate text-xs font-medium">
+                              {person.displayName}
+                            </span>
+                          </div>
+                          {alreadyInCall ? (
+                            <span className="rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-medium text-white/60">
+                              In call
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => invitePersonToCall(person)}
+                              className="shrink-0 rounded-full bg-wa-green px-3 py-1 text-[11px] font-semibold text-white transition hover:bg-wa-teal"
+                            >
+                              Add
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                </ul>
+              </div>
+            )}
+
+            {/* Effects (Background & Video Filters) Popover */}
+            {callPanel === "effects" && (
+              <div className="absolute bottom-3 left-1/2 z-40 w-80 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-2xl border border-white/15 bg-[#182229] p-3.5 text-white shadow-2xl">
+                <div className="mb-2.5 flex items-center justify-between border-b border-white/10 pb-2">
+                  <h3 className="text-sm font-semibold">
+                    Background & filters
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setCallPanel("none")}
+                    aria-label="Close effects"
+                    className="rounded-full p-1 text-white/70 hover:bg-white/10 hover:text-white"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="space-y-3">
+                  <div>
+                    <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-white/55">
+                      Video filter
+                    </p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {VIDEO_FILTERS.map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setSelectedFilter(f.id)}
+                          className={cn(
+                            "rounded-lg border px-2 py-1.5 text-xs font-medium transition",
+                            selectedFilter === f.id
+                              ? "border-wa-green bg-wa-green/20 text-white"
+                              : "border-white/10 bg-white/5 text-white/75 hover:bg-white/10"
+                          )}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-white/55">
+                      Background
+                    </p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {CALL_BACKGROUNDS.map((bg) => (
+                        <button
+                          key={bg.id}
+                          type="button"
+                          onClick={() => setSelectedBg(bg.id)}
+                          className={cn(
+                            "flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-medium transition",
+                            selectedBg === bg.id
+                              ? "border-wa-green bg-wa-green/20 text-white"
+                              : "border-white/10 bg-white/5 text-white/75 hover:bg-white/10"
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              "h-3 w-3 shrink-0 rounded-full border border-white/25",
+                              bg.className
+                            )}
+                          />
+                          <span className="truncate">{bg.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Reactions Picker Popover */}
+            {callPanel === "reactions" && (
+              <div className="absolute bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/15 bg-[#182229] px-3 py-2 shadow-2xl">
+                {CALL_REACTION_EMOJIS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => sendCallReaction(emoji)}
+                    className="flex h-10 w-10 items-center justify-center rounded-full text-xl transition hover:scale-125 hover:bg-white/10"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Control Bar */}
-          <footer className="flex h-20 shrink-0 items-center justify-center gap-3 border-t border-white/10 bg-[#111b21] px-4">
+          <footer className="flex min-h-20 shrink-0 flex-wrap items-center justify-center gap-2 border-t border-white/10 bg-[#111b21] px-3 py-2.5 sm:gap-3">
             {currentCall.role !== "viewer" && (
               <>
                 <button
                   type="button"
                   onClick={toggleMute}
+                  title={muted ? "Unmute mic" : "Mute mic"}
                   aria-label={muted ? "Unmute mic" : "Mute mic"}
                   className={cn(
-                    "flex h-12 w-12 items-center justify-center rounded-full transition",
+                    "flex h-11 w-11 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
                     muted
                       ? "bg-rose-600/90 text-white hover:bg-rose-600"
                       : "bg-white/15 text-white hover:bg-white/25"
@@ -1038,9 +1640,10 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
                 <button
                   type="button"
                   onClick={toggleCamera}
+                  title={cameraOff ? "Start camera" : "Stop camera"}
                   aria-label={cameraOff ? "Turn camera on" : "Turn camera off"}
                   className={cn(
-                    "flex h-12 w-12 items-center justify-center rounded-full transition",
+                    "flex h-11 w-11 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
                     cameraOff
                       ? "bg-rose-600/90 text-white hover:bg-rose-600"
                       : "bg-white/15 text-white hover:bg-white/25"
@@ -1056,11 +1659,12 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
                 <button
                   type="button"
                   onClick={() => void toggleScreenShare()}
+                  title={screenSharing ? "Stop sharing" : "Share screen"}
                   aria-label={
                     screenSharing ? "Stop sharing screen" : "Share screen"
                   }
                   className={cn(
-                    "flex h-12 w-12 items-center justify-center rounded-full transition",
+                    "flex h-11 w-11 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
                     screenSharing
                       ? "bg-wa-green text-white hover:bg-wa-teal"
                       : "bg-white/15 text-white hover:bg-white/25"
@@ -1077,9 +1681,97 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
 
             <button
               type="button"
+              onClick={() =>
+                setCallPanel((p) => (p === "people" ? "none" : "people"))
+              }
+              title="Add people"
+              aria-label="Add people"
+              className={cn(
+                "flex h-11 w-11 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                callPanel === "people"
+                  ? "bg-wa-green text-white"
+                  : "bg-white/15 text-white hover:bg-white/25"
+              )}
+            >
+              <UserPlus className="h-5 w-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleHandRaise}
+              title={handRaised ? "Lower hand" : "Raise hand"}
+              aria-label={handRaised ? "Lower hand" : "Raise hand"}
+              className={cn(
+                "flex h-11 w-11 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                handRaised
+                  ? "bg-amber-400 text-black hover:bg-amber-300"
+                  : "bg-white/15 text-white hover:bg-white/25"
+              )}
+            >
+              <Hand className="h-5 w-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setCallPanel((p) => (p === "reactions" ? "none" : "reactions"))
+              }
+              title="Send reaction"
+              aria-label="Send reaction"
+              className={cn(
+                "flex h-11 w-11 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                callPanel === "reactions"
+                  ? "bg-wa-green text-white"
+                  : "bg-white/15 text-white hover:bg-white/25"
+              )}
+            >
+              <Smile className="h-5 w-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setCallPanel((p) => (p === "effects" ? "none" : "effects"))
+              }
+              title="Background & filters"
+              aria-label="Background and filters"
+              className={cn(
+                "flex h-11 w-11 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                callPanel === "effects"
+                  ? "bg-wa-green text-white"
+                  : "bg-white/15 text-white hover:bg-white/25"
+              )}
+            >
+              <Sparkles className="h-5 w-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setCallPanel((p) => (p === "chat" ? "none" : "chat"))
+              }
+              title="In-call messages"
+              aria-label="In-call messages"
+              className={cn(
+                "relative flex h-11 w-11 items-center justify-center rounded-full transition sm:h-12 sm:w-12",
+                callPanel === "chat"
+                  ? "bg-wa-green text-white"
+                  : "bg-white/15 text-white hover:bg-white/25"
+              )}
+            >
+              <MessageSquare className="h-5 w-5" />
+              {unreadCallChat > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
+                  {unreadCallChat}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={leaveCall}
               aria-label="End or leave call"
-              className="flex h-12 items-center gap-2 rounded-full bg-rose-600 px-6 text-sm font-semibold text-white transition hover:bg-rose-700"
+              className="flex h-11 items-center gap-2 rounded-full bg-rose-600 px-5 text-sm font-semibold text-white transition hover:bg-rose-700 sm:h-12 sm:px-6"
             >
               <PhoneOff className="h-5 w-5" />
               <span>{currentCall.mode === "stream" ? "Leave" : "End"}</span>

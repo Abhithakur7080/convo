@@ -23,6 +23,76 @@ export const useRealtimeEvents = () => {
     if (!user?.uid) return;
 
     const source = new EventSource("/api/events");
+    let hasConnectedOnce = false;
+    const seenSignalIds = new Set<string>();
+    let signalCursor = new Date(Date.now() - 5_000).toISOString();
+    let pollInFlight = false;
+    let disposed = false;
+
+    const dispatchCallSignal = (payload: RealtimeEventMap["call:signal"]) => {
+      const sigId = payload.id;
+      if (sigId) {
+        if (seenSignalIds.has(sigId)) return;
+        seenSignalIds.add(sigId);
+        if (seenSignalIds.size > 300) {
+          const oldest = seenSignalIds.values().next().value;
+          if (oldest) seenSignalIds.delete(oldest);
+        }
+      }
+      window.dispatchEvent(
+        new CustomEvent("convo:call-signal", { detail: payload })
+      );
+    };
+
+    const resyncOnReconnect = () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.channels });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.activeCalls });
+      void queryClient.invalidateQueries({
+        queryKey: ["forum", "messages"],
+      });
+    };
+
+    source.addEventListener("open", () => {
+      if (hasConnectedOnce) {
+        resyncOnReconnect();
+      } else {
+        hasConnectedOnce = true;
+      }
+    });
+
+    const signalPollTimer = setInterval(() => {
+      if (disposed || document.hidden || pollInFlight) return;
+      pollInFlight = true;
+      const since = encodeURIComponent(signalCursor);
+      void fetch(`/api/calls/signal?since=${since}`, {
+        credentials: "include",
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then(
+          (
+            data: {
+              signals?: RealtimeEventMap["call:signal"][];
+              cursor?: string;
+            } | null
+          ) => {
+            if (!data || disposed) return;
+            if (data.cursor) {
+              signalCursor = data.cursor;
+            }
+            if (Array.isArray(data.signals)) {
+              for (const sig of data.signals) {
+                dispatchCallSignal(sig);
+              }
+            }
+          }
+        )
+        .catch(() => {
+          // Ignore transient polling error.
+        })
+        .finally(() => {
+          pollInFlight = false;
+        });
+    }, 2000);
 
     source.addEventListener("connected", (event) => {
       try {
@@ -65,9 +135,7 @@ export const useRealtimeEvents = () => {
         const payload = JSON.parse(
           (event as MessageEvent<string>).data
         ) as RealtimeEventMap["call:signal"];
-        window.dispatchEvent(
-          new CustomEvent("convo:call-signal", { detail: payload })
-        );
+        dispatchCallSignal(payload);
       } catch {
         // Ignore malformed event.
       }
@@ -171,6 +239,16 @@ export const useRealtimeEvents = () => {
               ? {
                   ...c,
                   lastMessage: payload.lastMessage,
+                  lastMessageEncrypted: Boolean(payload.message.encrypted),
+                  lastMessageCiphertext: payload.message.encrypted
+                    ? payload.message.ciphertext ?? ""
+                    : "",
+                  lastMessageIv: payload.message.encrypted
+                    ? payload.message.iv ?? ""
+                    : "",
+                  lastMessageHasImage: Boolean(payload.message.img),
+                  lastSenderId:
+                    payload.lastSenderId ?? payload.message.senderId,
                   lastSenderName: payload.lastSenderName,
                   lastMessageTime: payload.lastMessageTime,
                   messageCount: payload.messageCount,
@@ -268,6 +346,11 @@ export const useRealtimeEvents = () => {
               ? {
                   ...c,
                   lastMessage: "",
+                  lastMessageEncrypted: false,
+                  lastMessageCiphertext: "",
+                  lastMessageIv: "",
+                  lastMessageHasImage: false,
+                  lastSenderId: "",
                   lastSenderName: "",
                   lastMessageTime: "",
                   messageCount: 0,
@@ -397,6 +480,8 @@ export const useRealtimeEvents = () => {
     });
 
     return () => {
+      disposed = true;
+      clearInterval(signalPollTimer);
       for (const timer of typingExpiryTimers.values()) {
         clearTimeout(timer);
       }

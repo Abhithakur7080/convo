@@ -834,34 +834,40 @@ const Chat = () => {
           </div>
         </header>
 
-        {channelCall && currentCall?.callId !== channelCall.callId && (
-          <div className="flex items-center justify-between gap-3 border-b border-wa-divider bg-wa-green/12 px-4 py-2">
-            <div className="flex min-w-0 items-center gap-2 text-xs text-foreground">
-              {channelCall.mode === "stream" ? (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
-                  LIVE
+        {channelCall &&
+          currentCall?.callId !== channelCall.callId &&
+          !(channelCall.isDm && channelCall.hostId === user?.uid) && (
+            <div className="flex items-center justify-between gap-3 border-b border-wa-divider bg-wa-green/12 px-4 py-2">
+              <div className="flex min-w-0 items-center gap-2 text-xs text-foreground">
+                {channelCall.mode === "stream" ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
+                    LIVE
+                  </span>
+                ) : (
+                  <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-wa-badge" />
+                )}
+                <span className="truncate font-medium">
+                  {channelCall.mode === "stream"
+                    ? `${channelCall.hostName} is streaming live`
+                    : channelCall.isDm
+                      ? `Incoming ${channelCall.mode === "video" ? "video" : "voice"} call from ${channelCall.hostName}`
+                      : `Group ${channelCall.mode} call (${channelCall.participants.length} joined)`}
                 </span>
-              ) : (
-                <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-wa-badge" />
-              )}
-              <span className="truncate font-medium">
+              </div>
+              <button
+                type="button"
+                onClick={() => void joinCall(channelCall)}
+                className="shrink-0 rounded-full bg-wa-green px-3 py-1 text-xs font-semibold text-white transition hover:bg-wa-teal"
+              >
                 {channelCall.mode === "stream"
-                  ? `${channelCall.hostName} is streaming live`
+                  ? "Watch live"
                   : channelCall.isDm
-                    ? `Direct ${channelCall.mode} call from ${channelCall.hostName}`
-                    : `Group ${channelCall.mode} call (${channelCall.participants.length} joined)`}
-              </span>
+                    ? "Answer"
+                    : "Join"}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => void joinCall(channelCall)}
-              className="shrink-0 rounded-full bg-wa-green px-3 py-1 text-xs font-semibold text-white transition hover:bg-wa-teal"
-            >
-              {channelCall.mode === "stream" ? "Watch live" : "Join"}
-            </button>
-          </div>
-        )}
+          )}
 
         {searchOpen && (
           <div className="flex animate-slide-up items-center gap-2 border-b border-wa-divider bg-wa-sidebar px-4 py-2">

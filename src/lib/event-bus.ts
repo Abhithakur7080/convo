@@ -122,6 +122,11 @@ class ConvoEventBus {
         });
         this.emitActiveCalls();
       } else if (existing) {
+        if (signal.convertToGroup) {
+          existing.isDm = false;
+          existing.allowedUserIds = undefined;
+          if (signal.roomName) existing.roomName = signal.roomName;
+        }
         const idx = existing.participants.findIndex(
           (p) => p.userId === signal.fromUserId
         );
@@ -147,6 +152,9 @@ class ConvoEventBus {
           if (signal.screenSharing !== undefined) {
             p.screenSharing = signal.screenSharing;
           }
+          if (signal.handRaised !== undefined) {
+            p.handRaised = signal.handRaised;
+          }
           this.emitActiveCalls();
         }
       }
@@ -161,8 +169,9 @@ class ConvoEventBus {
     const room = this.activeCalls.get(callId);
     if (!room) return;
     room.participants = room.participants.filter((p) => p.userId !== userId);
-    // End stream if host leaves or room is empty.
+    // End DM call when either person leaves, or end stream/group call when host leaves or room is empty.
     if (
+      room.isDm ||
       room.participants.length === 0 ||
       (room.mode === "stream" && room.hostId === userId)
     ) {

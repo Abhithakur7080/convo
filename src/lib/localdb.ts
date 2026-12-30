@@ -10,6 +10,7 @@ import type {
   CallEventMeta,
   CallLogItem,
   CallMode,
+  CallSignalPayload,
   ChatMessage,
   ForumChannel,
   MessageReplyPreview,
@@ -41,6 +42,11 @@ export interface DbChannel {
   type?: "group" | "dm";
   participants?: string[];
   lastMessage: string;
+  lastMessageEncrypted?: boolean;
+  lastMessageCiphertext?: string;
+  lastMessageIv?: string;
+  lastMessageHasImage?: boolean;
+  lastSenderId?: string;
   lastSenderName: string;
   lastMessageTime: string;
   messageCount: number;
@@ -74,6 +80,16 @@ export interface DbMessage {
   time: string;
   createdAt: string;
 }
+
+export interface DbCallSignal extends CallSignalPayload {
+  id: string;
+  createdAt: string;
+  allowedUserIds?: string[];
+  expiresAt: string;
+}
+
+const CALL_SIGNAL_TTL_MS = 2 * 60 * 1000;
+const memoryCallSignals: DbCallSignal[] = [];
 
 export interface DbContactSubmission {
   id: string;
@@ -222,6 +238,11 @@ export function toForumChannel(doc: DbChannel): ForumChannel {
     type: doc.type ?? "group",
     participants: doc.participants,
     lastMessage: doc.lastMessage,
+    lastMessageEncrypted: Boolean(doc.lastMessageEncrypted),
+    lastMessageCiphertext: doc.lastMessageCiphertext ?? "",
+    lastMessageIv: doc.lastMessageIv ?? "",
+    lastMessageHasImage: Boolean(doc.lastMessageHasImage),
+    lastSenderId: doc.lastSenderId ?? "",
     lastSenderName: doc.lastSenderName,
     lastMessageTime: doc.lastMessageTime,
     messageCount: doc.messageCount,
@@ -642,6 +663,11 @@ const fileLocalDb = {
         : "Encrypted message"
       : input.text || "Photo";
     channel.lastMessage = lastMessagePreview;
+    channel.lastMessageEncrypted = Boolean(input.encrypted);
+    channel.lastMessageCiphertext = input.encrypted ? input.ciphertext ?? "" : "";
+    channel.lastMessageIv = input.encrypted ? input.iv ?? "" : "";
+    channel.lastMessageHasImage = Boolean(input.img);
+    channel.lastSenderId = message.senderId;
     channel.lastSenderName = message.senderName;
     channel.lastMessageTime = input.time;
     channel.messageCount += 1;
@@ -1261,6 +1287,50 @@ const fileLocalDb = {
       return log.callerId !== userId;
     });
     await persistToDisk(db);
+  },
+
+  // --- Call Signals (cross-instance relay) ---
+  async pushCallSignal(
+    signal: CallSignalPayload,
+    allowedUserIds?: string[]
+  ): Promise<DbCallSignal> {
+    const now = Date.now();
+    const record: DbCallSignal = {
+      ...signal,
+      id: signal.id || `sig-${crypto.randomUUID()}`,
+      createdAt: signal.createdAt || new Date(now).toISOString(),
+      allowedUserIds,
+      expiresAt: new Date(now + CALL_SIGNAL_TTL_MS).toISOString(),
+    };
+    memoryCallSignals.push(record);
+    // Prune expired signals in-place.
+    const cutoff = new Date(now).toISOString();
+    while (memoryCallSignals.length > 0 && memoryCallSignals[0]!.expiresAt < cutoff) {
+      memoryCallSignals.shift();
+    }
+    if (memoryCallSignals.length > 500) {
+      memoryCallSignals.splice(0, memoryCallSignals.length - 500);
+    }
+    return record;
+  },
+
+  async listCallSignalsSince(input: {
+    userId: string;
+    sinceIso: string;
+  }): Promise<DbCallSignal[]> {
+    return memoryCallSignals.filter((sig) => {
+      if (sig.createdAt <= input.sinceIso) return false;
+      if (sig.fromUserId === input.userId) return false;
+      if (sig.targetUserId && sig.targetUserId !== input.userId) return false;
+      if (
+        sig.allowedUserIds &&
+        sig.allowedUserIds.length > 0 &&
+        !sig.allowedUserIds.includes(input.userId)
+      ) {
+        return false;
+      }
+      return true;
+    });
   },
 
   // --- Contact ---

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BellOff,
   CheckCheck,
@@ -27,7 +27,13 @@ import {
   type ChatListTag,
 } from "@/hooks/useChatPrefs";
 import { useCall } from "@/components/CallProvider";
-import { formatLastSeen } from "@/lib/presence-utils";
+import {
+  formatChatListFullTime,
+  formatChatListTime,
+  formatLastSeen,
+} from "@/lib/presence-utils";
+import { decryptText, resolveChannelKeyInfo } from "@/lib/e2ee";
+import { subscribeChannelKeyChanges } from "@/hooks/useChannelKey";
 import ChannelIcon from "@/components/ChannelIcon";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -100,9 +106,87 @@ const Users = ({
 
   const [openRowMenuId, setOpenRowMenuId] = useState<string | null>(null);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [keyVersion, setKeyVersion] = useState(0);
+  const [decryptedPreviews, setDecryptedPreviews] = useState<
+    Record<string, { sig: string; text: string }>
+  >({});
+
+  useEffect(() => {
+    return subscribeChannelKeyChanges(() => {
+      setKeyVersion((v) => v + 1);
+    });
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const targets = channels.filter(
+      (c) =>
+        Boolean(c.lastMessageEncrypted) &&
+        Boolean(c.lastMessageCiphertext) &&
+        Boolean(c.lastMessageIv)
+    );
+    if (targets.length === 0) return;
+
+    void Promise.all(
+      targets.map(async (c) => {
+        const sig = `${c.lastMessageIv}:${c.lastMessageCiphertext}:${keyVersion}`;
+        const keyInfo = await resolveChannelKeyInfo(c.id);
+        const plain = await decryptText(
+          c.lastMessageCiphertext!,
+          c.lastMessageIv!,
+          keyInfo.keyB64
+        );
+        return plain !== null ? { id: c.id, sig, text: plain } : null;
+      })
+    ).then((results) => {
+      if (!active) return;
+      setDecryptedPreviews((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const item of results) {
+          if (!item) continue;
+          const existing = prev[item.id];
+          if (!existing || existing.sig !== item.sig || existing.text !== item.text) {
+            next[item.id] = { sig: item.sig, text: item.text };
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [channels, keyVersion]);
+
+  const getChannelPreviewText = (channel?: ForumChannel): string => {
+    if (!channel?.lastMessage) return "";
+    if (channel.lastMessageEncrypted && channel.lastMessageCiphertext && channel.lastMessageIv) {
+      const sig = `${channel.lastMessageIv}:${channel.lastMessageCiphertext}:${keyVersion}`;
+      const entry = decryptedPreviews[channel.id];
+      if (entry && entry.sig === sig && entry.text) {
+        return entry.text;
+      }
+    }
+    if (
+      channel.lastMessageEncrypted &&
+      channel.lastMessageHasImage &&
+      !channel.lastMessageCiphertext
+    ) {
+      return "Photo";
+    }
+    return channel.lastMessage;
+  };
 
   const q = searchQuery.trim().toLowerCase();
   const currentUserId = user?.uid ?? "";
+  const currentUserName = user?.displayName ?? "";
+
+  const isSentByMe = (senderId?: string, senderName?: string): boolean => {
+    if (senderId) return senderId === currentUserId;
+    return Boolean(currentUserName && senderName === currentUserName);
+  };
 
   // Combined WhatsApp-style list: DMs + group channels sorted with latest activity on top
   const combinedItems = useMemo<UnifiedChatItem[]>(() => {
@@ -324,6 +408,18 @@ const Users = ({
               const dmCall = dm
                 ? activeCalls.find((call) => call.channelId === dm.id)
                 : undefined;
+              const dmTimeLabel = dm?.lastMessage
+                ? formatChatListTime(dm.updatedAt, dm.lastMessageTime)
+                : "";
+              const dmTimeTitle = dm?.lastMessage
+                ? formatChatListFullTime(dm.updatedAt, dm.lastMessageTime)
+                : "";
+              const dmPreviewText = getChannelPreviewText(dm);
+              const dmLastFromMe = Boolean(
+                dm?.lastMessage &&
+                  !dm.lastMessage.startsWith("Missed ") &&
+                  isSentByMe(dm.lastSenderId, dm.lastSenderName)
+              );
 
               return (
                 <div
@@ -412,8 +508,9 @@ const Users = ({
                         {isMuted && (
                           <BellOff className="h-3 w-3 shrink-0 text-wa-bubble-meta" />
                         )}
-                        {dm?.lastMessageTime && (
+                        {dmTimeLabel && (
                           <span
+                            title={dmTimeTitle}
                             className={cn(
                               "shrink-0 text-[11px]",
                               isUnread
@@ -421,7 +518,7 @@ const Users = ({
                                 : "text-wa-bubble-meta"
                             )}
                           >
-                            {dm.lastMessageTime}
+                            {dmTimeLabel}
                           </span>
                         )}
                       </div>
@@ -440,10 +537,23 @@ const Users = ({
                               ) : (
                                 <Video className="h-3.5 w-3.5 shrink-0" />
                               )}
-                              <span className="truncate">{dm.lastMessage}</span>
+                              <span className="truncate">{dmPreviewText}</span>
                             </span>
                           ) : (
-                            <span className="truncate">{dm.lastMessage}</span>
+                            <span className="flex min-w-0 items-center gap-1 truncate">
+                              {dmLastFromMe && (
+                                <CheckCheck
+                                  aria-label={isOnline ? "Delivered" : "Sent"}
+                                  className={cn(
+                                    "h-3.5 w-3.5 shrink-0",
+                                    isOnline
+                                      ? "text-wa-tick"
+                                      : "text-wa-bubble-meta"
+                                  )}
+                                />
+                              )}
+                              <span className="truncate">{dmPreviewText}</span>
+                            </span>
                           )
                         ) : (
                           <span
@@ -477,6 +587,18 @@ const Users = ({
             const channelTypers = typingMap[c.id] ?? [];
             const channelCall = activeCalls.find(
               (call) => call.channelId === c.id
+            );
+            const channelTimeLabel = c.lastMessage
+              ? formatChatListTime(c.updatedAt, c.lastMessageTime)
+              : "";
+            const channelTimeTitle = c.lastMessage
+              ? formatChatListFullTime(c.updatedAt, c.lastMessageTime)
+              : "";
+            const channelPreviewText = getChannelPreviewText(c);
+            const channelLastFromMe = Boolean(
+              c.lastMessage &&
+                !c.lastMessage.startsWith("Missed ") &&
+                isSentByMe(c.lastSenderId, c.lastSenderName)
             );
 
             return (
@@ -555,8 +677,9 @@ const Users = ({
                       {isMuted && (
                         <BellOff className="h-3 w-3 shrink-0 text-wa-bubble-meta" />
                       )}
-                      {c.lastMessageTime && (
+                      {channelTimeLabel && (
                         <span
+                          title={channelTimeTitle}
                           className={cn(
                             "shrink-0 text-[11px]",
                             isUnread
@@ -564,7 +687,7 @@ const Users = ({
                               : "text-wa-bubble-meta"
                           )}
                         >
-                          {c.lastMessageTime}
+                          {channelTimeLabel}
                         </span>
                       )}
                     </div>
@@ -584,8 +707,17 @@ const Users = ({
                             <span className="truncate">{c.lastMessage}</span>
                           </span>
                         ) : (
-                          <span className="truncate">
-                            {c.lastSenderName}: {c.lastMessage}
+                          <span className="flex min-w-0 items-center gap-1 truncate">
+                            {channelLastFromMe && (
+                              <CheckCheck
+                                aria-label="Sent"
+                                className="h-3.5 w-3.5 shrink-0 text-wa-tick"
+                              />
+                            )}
+                            <span className="truncate">
+                              {channelLastFromMe ? "You" : c.lastSenderName}:{" "}
+                              {channelPreviewText}
+                            </span>
                           </span>
                         )
                       ) : (
