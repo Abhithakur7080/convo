@@ -411,7 +411,11 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   const [minimized, setMinimized] = useState(false);
   const [desktopFullscreen, setDesktopFullscreen] = useState(false);
   const [rotatedLandscape, setRotatedLandscape] = useState(false);
+  const [peerAnswered, setPeerAnswered] = useState(false);
+  const [chromeVisible, setChromeVisible] = useState(true);
+  const [mainZoomed, setMainZoomed] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const ringStopRef = useRef<(() => void) | null>(null);
   const [layoutMode, setLayoutMode] = useState<"spotlight" | "grid">("spotlight");
   const [pinnedUserId, setPinnedUserId] = useState<string | null>(null);
   const callPanelRef = useRef<"none" | "people" | "effects" | "chat" | "reactions" | "more">("none");
@@ -568,10 +572,15 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const endCallLocally = useCallback(() => {
+    ringStopRef.current?.();
+    ringStopRef.current = null;
     stopAllMedia();
     setCurrentCall(null);
     setIncoming(null);
     setMinimized(false);
+    setPeerAnswered(false);
+    setChromeVisible(true);
+    setMainZoomed(false);
     setHandRaised(false);
     setCallPanel("none");
     setCallMessages([]);
@@ -813,6 +822,12 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   const joinCall = useCallback(
     async (room: ActiveCallRoom) => {
       if (currentCallRef.current?.callId === room.callId) return;
+      // Stop ringtone & close ringing screen immediately on pickup (before mic/camera prompt).
+      ringStopRef.current?.();
+      ringStopRef.current = null;
+      setIncoming(null);
+      setPeerAnswered(true);
+
       if (currentCallRef.current) {
         leaveCall();
       }
@@ -842,7 +857,8 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
       };
       currentCallRef.current = state;
       setCurrentCall(state);
-      setIncoming(null);
+      setChromeVisible(true);
+      setMainZoomed(false);
 
       void sendSignal({
         type: "join",
@@ -1161,6 +1177,9 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
       }
 
       if (signal.type === "join") {
+        setPeerAnswered(true);
+        ringStopRef.current?.();
+        ringStopRef.current = null;
         void (async () => {
           const pc = createPeerConnection(
             signal.fromUserId,
@@ -1216,6 +1235,9 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
       }
 
       if (signal.type === "answer" && signal.sdp) {
+        setPeerAnswered(true);
+        ringStopRef.current?.();
+        ringStopRef.current = null;
         const pc = pcsRef.current.get(signal.fromUserId);
         if (pc) {
           void (async () => {
@@ -1268,7 +1290,8 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
     const isOutgoingDmRinging = Boolean(
       currentCall?.isDm &&
         currentCall.role === "host" &&
-        peerList.length === 0
+        peerList.length === 0 &&
+        !peerAnswered
     );
     if (!isIncomingRinging && !isOutgoingDmRinging) return;
 
@@ -1340,16 +1363,25 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
       timer = setTimeout(scheduleNextRing, RING_INTERVAL_MS);
     };
 
-    scheduleNextRing();
-
-    return () => {
+    const stopNow = () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
       if (audioCtx) {
         void audioCtx.close().catch(() => {});
+        audioCtx = null;
       }
     };
-  }, [incoming, currentCall, peerList.length, leaveCall]);
+    ringStopRef.current = stopNow;
+
+    scheduleNextRing();
+
+    return () => {
+      stopNow();
+      if (ringStopRef.current === stopNow) {
+        ringStopRef.current = null;
+      }
+    };
+  }, [incoming, currentCall, peerList.length, peerAnswered, leaveCall]);
   const gridCols =
     totalCount <= 1
       ? "grid-cols-1 max-w-2xl"
@@ -1431,6 +1463,8 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               <button
                 type="button"
                 onClick={() => {
+                  ringStopRef.current?.();
+                  ringStopRef.current = null;
                   void sendSignal({
                     type: "decline",
                     callId: incoming.callId,
@@ -1536,8 +1570,25 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               "sm:inset-auto sm:bottom-4 sm:right-4 sm:h-[500px] sm:w-[700px] sm:max-h-[calc(100dvh-2rem)] sm:max-w-[calc(100vw-2rem)] sm:overflow-hidden sm:rounded-2xl sm:border sm:border-white/15 sm:shadow-2xl"
           )}
         >
-          {/* Top Bar */}
-          <header className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3 pt-[env(safe-area-inset-top)] landscape:min-h-11 landscape:py-1 sm:min-h-16 sm:px-5">
+          {/* Top hover hot-zone (reveals header when hidden) */}
+          {!chromeVisible && callPanel === "none" && !whiteboardOpen && (
+            <div
+              onMouseEnter={() => setChromeVisible(true)}
+              onClick={() => setChromeVisible(true)}
+              aria-hidden="true"
+              className="absolute inset-x-0 top-0 z-30 h-8 cursor-pointer"
+            />
+          )}
+
+          {/* Top Bar (slides off top when immersive mode hides chrome) */}
+          <header
+            className={cn(
+              "absolute inset-x-0 top-0 z-30 flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#0b141a]/90 px-3 pt-[env(safe-area-inset-top)] backdrop-blur-md transition-all duration-300 ease-out landscape:min-h-11 landscape:py-1 sm:min-h-16 sm:px-5",
+              chromeVisible || callPanel !== "none" || whiteboardOpen
+                ? "translate-y-0 opacity-100"
+                : "pointer-events-none -translate-y-full opacity-0"
+            )}
+          >
             <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
               {currentCall.mode === "stream" ? (
                 <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide sm:px-2.5 sm:py-1 sm:text-[11px]">
@@ -1737,7 +1788,17 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
                 const others = participants.filter((p) => p.id !== focused.id);
 
                 return (
-                  <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden sm:p-4">
+                  <div
+                    onClick={() => setChromeVisible((v) => !v)}
+                    onDoubleClick={() => setMainZoomed((z) => !z)}
+                    className={cn(
+                      "relative flex min-h-0 flex-1 items-center justify-center touch-pan-x touch-pan-y",
+                      mainZoomed ? "overflow-auto" : "overflow-hidden",
+                      chromeVisible || callPanel !== "none" || whiteboardOpen
+                        ? "sm:p-4 sm:pt-16 sm:pb-24"
+                        : "p-0"
+                    )}
+                  >
                     <VideoTile
                       stream={focused.stream}
                       name={focused.name}
@@ -1750,11 +1811,38 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
                       bgClassName={focused.bgClassName}
                       isSelf={focused.isSelf}
                       isHost={focused.isHost}
-                      className="h-full max-h-none w-full rounded-none border-0 sm:rounded-2xl sm:border sm:border-white/10"
+                      className={cn(
+                        "max-h-none rounded-none border-0 transition-transform duration-200 sm:rounded-2xl sm:border sm:border-white/10",
+                        mainZoomed
+                          ? "h-full w-full origin-center scale-[2] cursor-zoom-out"
+                          : "h-full w-full"
+                      )}
                     />
 
+                    {/* Subtle zoom indicator pill when zoomed in */}
+                    {mainZoomed && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setMainZoomed(false);
+                        }}
+                        className="absolute left-3 top-16 z-20 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur"
+                      >
+                        2× Zoom • Tap to reset
+                      </button>
+                    )}
+
                     {/* Corner PiP thumbnails — tap any tile to swap it into full screen */}
-                    <div className="thin-scrollbar absolute bottom-3 right-3 z-20 flex max-h-[60%] flex-col gap-2 overflow-y-auto sm:bottom-6 sm:right-6">
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className={cn(
+                        "thin-scrollbar absolute right-3 z-20 flex max-h-[60%] flex-col gap-2 overflow-y-auto transition-all duration-300 sm:right-6",
+                        chromeVisible || callPanel !== "none" || whiteboardOpen
+                          ? "bottom-24 sm:bottom-24"
+                          : "bottom-4 sm:bottom-6"
+                      )}
+                    >
                       {others.map((tile) => (
                         <VideoTile
                           key={tile.id}
@@ -2158,8 +2246,25 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
             )}
           </div>
 
-          {/* Control Bar (compact 5-button bar on mobile + More tools, full toolbar on desktop) */}
-          <footer className="flex min-h-20 shrink-0 items-center justify-around gap-2 border-t border-white/10 bg-[#111b21] px-3 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 landscape:min-h-14 landscape:py-1.5 sm:justify-center sm:gap-3 sm:pb-2.5">
+          {/* Bottom hover hot-zone (reveals footer when hidden) */}
+          {!chromeVisible && callPanel === "none" && !whiteboardOpen && (
+            <div
+              onMouseEnter={() => setChromeVisible(true)}
+              onClick={() => setChromeVisible(true)}
+              aria-hidden="true"
+              className="absolute inset-x-0 bottom-0 z-30 h-8 cursor-pointer"
+            />
+          )}
+
+          {/* Control Bar (slides off bottom when immersive mode hides chrome) */}
+          <footer
+            className={cn(
+              "absolute inset-x-0 bottom-0 z-30 flex min-h-20 shrink-0 items-center justify-around gap-2 border-t border-white/10 bg-[#111b21]/92 px-3 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 backdrop-blur-md transition-all duration-300 ease-out landscape:min-h-14 landscape:py-1.5 sm:justify-center sm:gap-3 sm:pb-2.5",
+              chromeVisible || callPanel !== "none" || whiteboardOpen
+                ? "translate-y-0 opacity-100"
+                : "pointer-events-none translate-y-full opacity-0"
+            )}
+          >
             {currentCall.role !== "viewer" && (
               <>
                 <button
