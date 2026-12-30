@@ -177,6 +177,8 @@ export interface CallSignalPayload {
   chatText?: string;
   chatId?: string;
   convertToGroup?: boolean;
+  whiteboardScene?: string;
+  whiteboardClear?: boolean;
 }
 
 export interface CallLogItem {

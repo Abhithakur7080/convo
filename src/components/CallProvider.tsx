@@ -20,9 +20,11 @@ import {
   MicOff,
   Minimize2,
   MoreVertical,
+  PenTool,
   Phone,
   PhoneOff,
   Radio,
+  RotateCw,
   ScreenShare,
   ScreenShareOff,
   Send,
@@ -40,6 +42,7 @@ import { usePeopleQuery } from "@/hooks/useSocial";
 import { apiRequest } from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import CallWhiteboard from "@/components/CallWhiteboard";
 import { cn } from "@/lib/utils";
 import type {
   ActiveCallRoom,
@@ -400,8 +403,12 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
   const [floatingReactions, setFloatingReactions] = useState<
     FloatingReaction[]
   >([]);
+  const [whiteboardOpen, setWhiteboardOpen] = useState(false);
+  const [whiteboardRemoteScene, setWhiteboardRemoteScene] = useState<string | null>(null);
+  const [whiteboardClearTick, setWhiteboardClearTick] = useState(0);
   const [minimized, setMinimized] = useState(false);
   const [desktopFullscreen, setDesktopFullscreen] = useState(false);
+  const [rotatedLandscape, setRotatedLandscape] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [layoutMode, setLayoutMode] = useState<"spotlight" | "grid">("spotlight");
   const [pinnedUserId, setPinnedUserId] = useState<string | null>(null);
@@ -572,7 +579,40 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
     setPinnedUserId(null);
     setLayoutMode("spotlight");
     setDesktopFullscreen(false);
+    setWhiteboardOpen(false);
+    setWhiteboardRemoteScene(null);
+    setWhiteboardClearTick(0);
+    setRotatedLandscape(false);
+    try {
+      screen.orientation?.unlock?.();
+    } catch {
+      // Ignore unsupported orientation API.
+    }
   }, [stopAllMedia]);
+
+  const toggleLandscapeRotate = useCallback(async () => {
+    const next = !rotatedLandscape;
+    setRotatedLandscape(next);
+    try {
+      const orientation = screen.orientation as ScreenOrientation & {
+        lock?: (mode: "landscape" | "portrait") => Promise<void>;
+        unlock?: () => void;
+      };
+      if (next) {
+        if (!document.fullscreenElement) {
+          await document.documentElement.requestFullscreen?.().catch(() => {});
+        }
+        await orientation.lock?.("landscape");
+      } else {
+        orientation.unlock?.();
+        if (document.fullscreenElement) {
+          await document.exitFullscreen?.().catch(() => {});
+        }
+      }
+    } catch {
+      // Browser (e.g. iOS Safari) blocks orientation.lock — CSS landscape fallback handles it.
+    }
+  }, [rotatedLandscape]);
 
   const spawnFloatingReaction = useCallback(
     (emoji: string, senderName: string) => {
@@ -588,6 +628,28 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
     },
     []
   );
+
+  const handleWhiteboardSceneChange = useCallback((serialized: string) => {
+    const active = currentCallRef.current;
+    if (!active) return;
+    void sendSignal({
+      type: "media",
+      callId: active.callId,
+      channelId: active.channelId,
+      whiteboardScene: serialized,
+    });
+  }, []);
+
+  const handleWhiteboardClear = useCallback(() => {
+    const active = currentCallRef.current;
+    if (!active) return;
+    void sendSignal({
+      type: "media",
+      callId: active.callId,
+      channelId: active.channelId,
+      whiteboardClear: true,
+    });
+  }, []);
 
   const toggleHandRaise = useCallback(() => {
     const active = currentCallRef.current;
@@ -1048,6 +1110,13 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
         if (signal.reactionEmoji) {
           spawnFloatingReaction(signal.reactionEmoji, signal.fromUserName);
         }
+        if (signal.whiteboardClear) {
+          setWhiteboardClearTick((t) => t + 1);
+        }
+        if (signal.whiteboardScene) {
+          setWhiteboardRemoteScene(signal.whiteboardScene);
+          setWhiteboardOpen(true);
+        }
         if (signal.chatText && signal.chatId) {
           const now = new Date().toLocaleTimeString(undefined, {
             hour: "numeric",
@@ -1454,13 +1523,17 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
           role="dialog"
           aria-modal={desktopFullscreen ? "true" : undefined}
           className={cn(
-            "fixed inset-0 z-50 flex flex-col bg-[#0b141a] text-white transition-all duration-200",
+            "fixed z-50 flex flex-col bg-[#0b141a] text-white transition-all duration-200",
+            rotatedLandscape
+              ? "portrait:left-1/2 portrait:top-1/2 portrait:h-[100dvw] portrait:w-[100dvh] portrait:-translate-x-1/2 portrait:-translate-y-1/2 portrait:rotate-90 landscape:inset-0 sm:inset-0 sm:h-auto sm:w-auto sm:translate-x-0 sm:translate-y-0 sm:rotate-0"
+              : "inset-0",
             !desktopFullscreen &&
+              !rotatedLandscape &&
               "sm:inset-auto sm:bottom-4 sm:right-4 sm:h-[500px] sm:w-[700px] sm:max-h-[calc(100dvh-2rem)] sm:max-w-[calc(100vw-2rem)] sm:overflow-hidden sm:rounded-2xl sm:border sm:border-white/15 sm:shadow-2xl"
           )}
         >
           {/* Top Bar */}
-          <header className="flex min-h-16 shrink-0 items-center justify-between border-b border-white/10 px-4 pt-[env(safe-area-inset-top)] sm:px-5">
+          <header className="flex min-h-16 shrink-0 items-center justify-between border-b border-white/10 px-4 pt-[env(safe-area-inset-top)] landscape:min-h-11 landscape:py-1 sm:px-5">
             <div className="flex items-center gap-3">
               {currentCall.mode === "stream" ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide">
@@ -1503,6 +1576,24 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
             </div>
 
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void toggleLandscapeRotate()}
+                title={
+                  rotatedLandscape ? "Exit landscape view" : "Rotate to landscape"
+                }
+                aria-label={
+                  rotatedLandscape ? "Exit landscape view" : "Rotate to landscape"
+                }
+                className={cn(
+                  "flex h-9 w-9 items-center justify-center rounded-full transition sm:hidden",
+                  rotatedLandscape
+                    ? "bg-wa-green text-white"
+                    : "bg-white/10 hover:bg-white/20"
+                )}
+              >
+                <RotateCw className="h-4 w-4" />
+              </button>
               {peerList.length > 0 && (
                 <button
                   type="button"
@@ -1571,6 +1662,17 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               ))}
             </div>
 
+            {whiteboardOpen ? (
+              <CallWhiteboard
+                remoteScene={whiteboardRemoteScene}
+                remoteClearTick={whiteboardClearTick}
+                onSceneChange={handleWhiteboardSceneChange}
+                onClear={handleWhiteboardClear}
+                onClose={() => setWhiteboardOpen(false)}
+              />
+            ) : null}
+
+            <div className={cn("contents", whiteboardOpen && "sm:hidden")}>
             {(() => {
               const selfFilterCss =
                 VIDEO_FILTERS.find((f) => f.id === selectedFilter)?.css ?? "none";
@@ -1697,6 +1799,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
                 </div>
               );
             })()}
+            </div>
 
             {/* In-Call Chat Drawer (bottom sheet on mobile, side drawer on desktop) */}
             {callPanel === "chat" && (
@@ -2045,7 +2148,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
           </div>
 
           {/* Control Bar (compact 5-button bar on mobile + More tools, full toolbar on desktop) */}
-          <footer className="flex min-h-20 shrink-0 items-center justify-around gap-2 border-t border-white/10 bg-[#111b21] px-3 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 sm:justify-center sm:gap-3 sm:pb-2.5">
+          <footer className="flex min-h-20 shrink-0 items-center justify-around gap-2 border-t border-white/10 bg-[#111b21] px-3 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 landscape:min-h-14 landscape:py-1.5 sm:justify-center sm:gap-3 sm:pb-2.5">
             {currentCall.role !== "viewer" && (
               <>
                 <button
@@ -2159,6 +2262,21 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
               )}
             >
               <Smile className="h-5 w-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setWhiteboardOpen((v) => !v)}
+              title={whiteboardOpen ? "Close whiteboard" : "Open whiteboard"}
+              aria-label={whiteboardOpen ? "Close whiteboard" : "Open whiteboard"}
+              className={cn(
+                "hidden h-12 w-12 shrink-0 items-center justify-center rounded-full transition sm:flex",
+                whiteboardOpen
+                  ? "bg-wa-green text-white"
+                  : "bg-white/15 text-white hover:bg-white/25"
+              )}
+            >
+              <PenTool className="h-5 w-5" />
             </button>
 
             <button

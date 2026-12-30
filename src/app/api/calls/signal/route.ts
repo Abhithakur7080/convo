@@ -77,6 +77,8 @@ export async function POST(request: Request) {
       chatText?: string;
       chatId?: string;
       convertToGroup?: boolean;
+      whiteboardScene?: string;
+      whiteboardClear?: boolean;
     };
 
     if (!body.type || !ALLOWED_TYPES.has(body.type)) {
@@ -140,6 +142,8 @@ export async function POST(request: Request) {
       chatText: body.chatText?.slice(0, 500),
       chatId: body.chatId,
       convertToGroup,
+      whiteboardScene: body.whiteboardScene,
+      whiteboardClear: body.whiteboardClear,
     };
 
     // Persist signal immediately so peers receive WebRTC handshake messages with minimal delay.

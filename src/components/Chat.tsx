@@ -64,7 +64,7 @@ import { formatLastSeen } from "@/lib/presence-utils";
 import { useCall } from "@/components/CallProvider";
 import { useAuthContext } from "@/config/AuthContext";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { cn } from "@/lib/utils";
+import { cn, generateMeetCode } from "@/lib/utils";
 import type { MessageReplyPreview } from "@/types";
 
 const LIST_OPTIONS: { value: ChatListTag; label: string }[] = [
@@ -259,19 +259,20 @@ const Chat = () => {
 
   const handleSendCallLink = () => {
     if (!user || !keyInfo || !activeChannelId) return;
-    const link = `${window.location.origin}/calls?room=${encodeURIComponent(activeChannelId)}`;
+    const code = generateMeetCode();
+    const link = `${window.location.origin}/calls?code=${code}`;
     void navigator.clipboard?.writeText(link);
     sendMessageMutation.mutate({
       channelId: activeChannelId,
       senderId: user.uid,
       senderName: user.displayName,
       userImg: user.photoURL,
-      text: `Join my call: ${link}`,
+      text: `Join my call: ${link}\nCode: ${code}`,
       time: formatNow(),
       keyB64: keyInfo.keyB64,
       keyFingerprint: keyInfo.fingerprint,
     });
-    toast.success("Call link copied and sent");
+    toast.success(`Call link copied (${code})`);
     closeMenu();
   };
 

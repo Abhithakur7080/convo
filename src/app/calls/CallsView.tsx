@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  Link2,
   Phone,
   PhoneCall,
   PhoneIncoming,
@@ -25,7 +26,7 @@ import {
 } from "@/hooks/useSocial";
 import ChannelIcon from "@/components/ChannelIcon";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { cn } from "@/lib/utils";
+import { cn, extractMeetCode } from "@/lib/utils";
 import type { CallLogItem, CallMode } from "@/types";
 
 function formatCallTime(iso: string): string {
@@ -65,7 +66,36 @@ const CallsView = () => {
   const startDmMutation = useStartDirectChatMutation();
 
   const [query, setQuery] = useState("");
+  const [meetCodeInput, setMeetCodeInput] = useState("");
   const [quickMode, setQuickMode] = useState<CallMode>("audio");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const param = new URLSearchParams(window.location.search).get("code");
+    const parsed = param ? extractMeetCode(param) : null;
+    if (parsed) {
+      queueMicrotask(() => setMeetCodeInput(parsed));
+    }
+  }, []);
+
+  const handleJoinByCode = () => {
+    const code = extractMeetCode(meetCodeInput);
+    if (!code) return;
+    const existing = activeCalls.find(
+      (c) => c.channelId === `meet-${code}` || c.roomName === code
+    );
+    if (existing) {
+      void joinCall(existing);
+    } else {
+      void startCall({
+        channelId: `meet-${code}`,
+        roomName: code,
+        mode: "video",
+        isDm: false,
+      });
+    }
+    setMeetCodeInput("");
+  };
 
   const q = query.trim().toLowerCase();
 
@@ -142,7 +172,7 @@ const CallsView = () => {
           )}
         </div>
 
-        <div className="border-b border-wa-divider px-3 pb-3">
+        <div className="space-y-2 border-b border-wa-divider px-3 pb-3">
           <div className="flex items-center rounded-lg bg-wa-panel px-3 py-1.5">
             <Search className="mr-2.5 h-4 w-4 shrink-0 text-wa-icon" />
             <input
@@ -163,6 +193,31 @@ const CallsView = () => {
               </button>
             )}
           </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleJoinByCode();
+            }}
+            className="flex items-center gap-2"
+          >
+            <div className="flex flex-1 items-center rounded-lg bg-wa-panel px-3 py-1.5">
+              <Link2 className="mr-2 h-4 w-4 shrink-0 text-wa-icon" />
+              <input
+                type="text"
+                value={meetCodeInput}
+                onChange={(e) => setMeetCodeInput(e.target.value)}
+                placeholder="Enter code (abc-defg-hij)"
+                className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={!extractMeetCode(meetCodeInput)}
+              className="shrink-0 rounded-lg bg-wa-green px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-wa-teal disabled:opacity-45"
+            >
+              Join
+            </button>
+          </form>
         </div>
 
         <div className="thin-scrollbar flex-1 overflow-y-auto py-2">
