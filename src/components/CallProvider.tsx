@@ -744,11 +744,82 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [muted]);
 
-  const toggleCamera = useCallback(() => {
-    const stream = localStreamRef.current;
-    if (!stream || stream.getVideoTracks().length === 0) return;
+  const replaceVideoTrackOnPeers = useCallback(async (newTrack: MediaStreamTrack | null) => {
+    const active = currentCallRef.current;
+    for (const [peerId, pc] of pcsRef.current.entries()) {
+      const sender = pc.getSenders().find((s) => s.track?.kind === "video");
+      if (sender && newTrack) {
+        await sender.replaceTrack(newTrack);
+      } else if (newTrack && localStreamRef.current) {
+        pc.addTrack(newTrack, localStreamRef.current);
+        if (active) {
+          try {
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            void sendSignal({
+              type: "offer",
+              callId: active.callId,
+              channelId: active.channelId,
+              targetUserId: peerId,
+              sdp: offer,
+            });
+          } catch {
+            // Ignore transient renegotiation failure.
+          }
+        }
+      }
+    }
+  }, []);
+
+  const toggleCamera = useCallback(async () => {
+    let stream = localStreamRef.current;
+    const existingVideoTracks = stream?.getVideoTracks() ?? [];
+
+    // Audio-only call: request camera on demand when turning video on.
+    if (cameraOff && existingVideoTracks.length === 0) {
+      if (
+        typeof navigator === "undefined" ||
+        !navigator.mediaDevices?.getUserMedia
+      ) {
+        toast.error("Camera not available in this browser");
+        return;
+      }
+      try {
+        const camStream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+        });
+        const newVideoTrack = camStream.getVideoTracks()[0];
+        if (!newVideoTrack) return;
+
+        if (!stream) {
+          stream = new MediaStream([newVideoTrack]);
+          localStreamRef.current = stream;
+          setLocalStream(stream);
+        } else {
+          stream.addTrack(newVideoTrack);
+          setLocalStream(new MediaStream(stream.getTracks()));
+        }
+
+        await replaceVideoTrackOnPeers(newVideoTrack);
+        setCameraOff(false);
+        if (currentCallRef.current) {
+          void sendSignal({
+            type: "media",
+            callId: currentCallRef.current.callId,
+            channelId: currentCallRef.current.channelId,
+            cameraOff: false,
+          });
+        }
+      } catch {
+        toast.error("Camera permission denied or unavailable");
+      }
+      return;
+    }
+
+    if (existingVideoTracks.length === 0) return;
+
     const nextOff = !cameraOff;
-    for (const track of stream.getVideoTracks()) {
+    for (const track of existingVideoTracks) {
       track.enabled = !nextOff;
     }
     setCameraOff(nextOff);
@@ -760,18 +831,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
         cameraOff: nextOff,
       });
     }
-  }, [cameraOff]);
-
-  const replaceVideoTrackOnPeers = useCallback(async (newTrack: MediaStreamTrack | null) => {
-    for (const pc of pcsRef.current.values()) {
-      const sender = pc.getSenders().find((s) => s.track?.kind === "video");
-      if (sender && newTrack) {
-        await sender.replaceTrack(newTrack);
-      } else if (newTrack && localStreamRef.current) {
-        pc.addTrack(newTrack, localStreamRef.current);
-      }
-    }
-  }, []);
+  }, [cameraOff, replaceVideoTrackOnPeers]);
 
   const toggleScreenShare = useCallback(async () => {
     if (!currentCallRef.current) return;
@@ -1658,7 +1718,7 @@ export const CallProvider = ({ children }: { children: ReactNode }) => {
 
                 <button
                   type="button"
-                  onClick={toggleCamera}
+                  onClick={() => void toggleCamera()}
                   title={cameraOff ? "Start camera" : "Stop camera"}
                   aria-label={cameraOff ? "Turn camera on" : "Turn camera off"}
                   className={cn(
